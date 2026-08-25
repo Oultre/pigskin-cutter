@@ -16,6 +16,16 @@ from pathlib import Path
 
 CONFIG_FILENAME = "config.json"
 
+# Text fields the tag pass offers. `personnel` matters beyond charting: the scout
+# tendencies read it, so it ships on by default.
+DEFAULT_TAG_FIELDS = ("distance", "personnel", "off_form", "play_type")
+
+# Stock lists from earlier versions. A config still holding one of these was never
+# customised, so it is safe to move up to the current default (see Config.load).
+_SUPERSEDED_TAG_FIELDS = (
+    ["distance", "off_form", "play_type"],
+)
+
 
 @dataclass
 class Config:
@@ -52,7 +62,7 @@ class Config:
 
     # Chart fields captured as text inputs in the tag pass (down and hash always
     # have quick-keys). Set to your coordinators' vocabulary. Stored as a list.
-    tag_fields: list[str] = field(default_factory=lambda: ["distance", "off_form", "play_type"])
+    tag_fields: list[str] = field(default_factory=lambda: list(DEFAULT_TAG_FIELDS))
 
     @classmethod
     def load(cls, library_root: Path) -> "Config":
@@ -61,7 +71,13 @@ class Config:
             return cls()
         data = json.loads(path.read_text(encoding="utf-8"))
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in known})
+        cfg = cls(**{k: v for k, v in data.items() if k in known})
+        # A library written before `personnel` existed still lists the old stock
+        # fields, so the tag pass would never offer the new one. Upgrade only an
+        # untouched list -- a coach who set their own vocabulary keeps it exactly.
+        if list(cfg.tag_fields) in _SUPERSEDED_TAG_FIELDS:
+            cfg.tag_fields = list(DEFAULT_TAG_FIELDS)
+        return cfg
 
     def save(self, library_root: Path) -> None:
         path = Path(library_root) / CONFIG_FILENAME

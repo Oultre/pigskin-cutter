@@ -171,3 +171,26 @@ def test_xlsx_export_has_a_frozen_filterable_header(tmp_path):
 def test_export_creates_the_folder_if_it_is_missing(tmp_path):
     out = scout.to_csv(scout.rows_for(_scrimmage()), tmp_path / "new" / "deep" / "s.csv")
     assert out.exists()
+
+
+# -- tag-field upgrade -----------------------------------------------------
+
+
+def test_personnel_ships_in_the_default_tag_fields():
+    from cutup.config import Config
+    assert "personnel" in Config().tag_fields
+
+
+def test_a_library_on_the_old_stock_fields_gains_personnel(tmp_path):
+    """Otherwise the tag pass would never offer the field tendencies read."""
+    from cutup.config import Config
+    (tmp_path / "config.json").write_text(
+        '{"tag_fields": ["distance", "off_form", "play_type"]}', encoding="utf-8")
+    assert Config.load(tmp_path).tag_fields == ["distance", "personnel", "off_form", "play_type"]
+
+
+def test_a_coachs_own_field_list_is_left_alone(tmp_path):
+    from cutup.config import Config
+    (tmp_path / "config.json").write_text(
+        '{"tag_fields": ["distance", "coverage"]}', encoding="utf-8")
+    assert Config.load(tmp_path).tag_fields == ["distance", "coverage"]
