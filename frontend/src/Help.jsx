@@ -26,6 +26,7 @@ export default function Help() {
           <li><b>Data Grab</b> — pull the official play-by-play for an NFL or college game.</li>
           <li><b>Build Reel</b> — string a bunch of plays into one highlight video.</li>
           <li><b>Film Library</b> — add a game and see what&rsquo;s loaded.</li>
+          <li><b>Scout Room</b> — your plays as a sheet, and run/pass tendencies.</li>
         </ul>
       </section>
 
@@ -136,7 +137,33 @@ export default function Help() {
           <div><Kbd>I</Kbd> mark the start of a play &nbsp; <Kbd>O</Kbd> mark the end</div>
           <div><Kbd>1</Kbd>&ndash;<Kbd>4</Kbd> set the down &nbsp; <Kbd>L</Kbd> <Kbd>M</Kbd> <Kbd>R</Kbd> set the hash</div>
           <div><Kbd>Enter</Kbd> save and move on &nbsp; <Kbd>Z</Kbd> undo &nbsp; <Kbd>Esc</Kbd> clear</div>
+          <div><Kbd>C</Kbd> snapshot the frame on screen</div>
         </div>
+      </section>
+
+      <section>
+        <h2>Scout Room — the sheet and the tendencies</h2>
+        <p>Everything you log ends up here, two ways.</p>
+        <p><b>Scout sheet</b> is the spreadsheet view: one row per play, one column per thing you
+          recorded. Click a column heading to sort by it, and click any cell to fix a value right
+          there — it saves as you go. <b>Export CSV</b> or <b>Export Excel</b> writes the whole
+          sheet out for the rest of your staff; it lands in an <b>exports</b> folder in your library
+          and the app tells you the exact path.</p>
+        <p><b>Tendencies</b> turns those same plays into what an opponent likes to do. Pick a
+          breakdown — <i>down</i>, <i>distance</i>, <i>hash</i>, <i>formation</i>, <i>personnel</i>,
+          <i>quarter</i> — and you get the run/pass split for each, with the play count beside it.</p>
+        <p className="tip">Only scrimmage snaps are counted. A punt or a kickoff tells you nothing
+          about what an offense likes to call, so those are left out of the percentages entirely
+          rather than quietly watering them down.</p>
+        <p>Use the film box at the top to look at one game or all of them at once.</p>
+      </section>
+
+      <section>
+        <h2>Snapshots while you tag</h2>
+        <p>In <b>Tag a game by hand</b>, press <Kbd>C</Kbd> (or <b>RT</b> / <b>R2</b> on a controller,
+          or the <b>Snapshot</b> button) to grab the frame on screen — a full-size still, saved into
+          a <b>snapshots</b> folder in your library. If you&rsquo;ve just saved a play, the snapshot is
+          pinned to it, so a formation picture rides along with that play&rsquo;s entry in the scout sheet.</p>
       </section>
 
       <section>
@@ -153,6 +180,7 @@ export default function Help() {
           <div><Kbd>X</Kbd> (<Kbd>▢</Kbd>) save and move on &nbsp; <Kbd>Y</Kbd> (<Kbd>△</Kbd>) clear</div>
           <div><Kbd>LB</Kbd> <Kbd>RB</Kbd> (<Kbd>L1</Kbd> <Kbd>R1</Kbd>) jump 1 second</div>
           <div>D-pad <Kbd>&larr;</Kbd> <Kbd>&rarr;</Kbd> jump 5 seconds &nbsp; D-pad <Kbd>&uarr;</Kbd> <Kbd>&darr;</Kbd> set the down</div>
+          <div><Kbd>RT</Kbd> (<Kbd>R2</Kbd>) snapshot the frame on screen</div>
           <div><Kbd>Start</Kbd> (<Kbd>Options</Kbd>) play / pause &nbsp; <Kbd>Back</Kbd> (<Kbd>Create</Kbd>) undo</div>
         </div>
         <p>In the <b>Clip Cutter</b> preview, for scrubbing and trimming:</p>
@@ -174,8 +202,24 @@ export default function Help() {
             fill in every time. You can still pick something else at export.</li>
           <li><b>Your film library</b> — the folder holding your games and index. <b>Switch…</b> opens a
             different library, or point it at an empty folder to start a fresh one.</li>
+          <li><b>Speed — hardware encoding</b> — shows which graphics chip is doing the work.
+            The app runs a real one-second test encode on each one, because a card can be listed and
+            still not work, then remembers the answer for that computer. If none pass, clips are cut
+            on the processor — everything still works, exports just take longer.</li>
           <li><b>Appearance</b> — the app starts dark; flip it to light here and it remembers.</li>
         </ul>
+      </section>
+
+      <section>
+        <h2>Running it from a USB stick</h2>
+        <p>The app can keep everything — itself, your film, your index — in one folder, so you can
+          carry it between the office and home with nothing installed and nothing left behind.</p>
+        <p>Put <b>PigskinCutter.exe</b> in a folder on the stick, make an empty file next to it
+          called <b>portable.txt</b>, and run it. It creates a <b>data</b> folder right there and
+          uses that as your library instead of your Documents.</p>
+        <p className="tip">One thing stays on each computer: the hardware-encoding test result. That
+          is deliberate — the graphics chip is different on every machine, so the app re-tests rather
+          than trusting the last computer&rsquo;s answer.</p>
       </section>
 
       <section>

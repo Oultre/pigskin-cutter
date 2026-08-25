@@ -63,6 +63,23 @@ export const matchPlays = (body) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }).then(j)
+export const getScoutSheet = (film) =>
+  fetch('/api/scout/sheet' + (film ? '?film=' + film : '')).then(j)
+export const getTendencies = (dimension, film) =>
+  fetch('/api/scout/tendencies?dimension=' + encodeURIComponent(dimension) +
+        (film ? '&film=' + film : '')).then(j)
+export const exportScout = (body) =>
+  fetch('/api/scout/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(j)
+export const takeSnapshot = (body) =>
+  fetch('/api/snapshot', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(j)
 export const startAlign = (body) =>
   fetch('/api/align', {
     method: 'POST',

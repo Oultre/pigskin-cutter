@@ -7,11 +7,11 @@
 import { useEffect, useRef, useState } from 'react'
 
 // Standard-mapping button indices.
-export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, BACK: 8, START: 9, DUP: 12, DDOWN: 13, DLEFT: 14, DRIGHT: 15 }
+export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, DUP: 12, DDOWN: 13, DLEFT: 14, DRIGHT: 15 }
 
 export const PAD_LABELS = {
-  ps:   { A: '✕', B: '○', X: '▢', Y: '△', LB: 'L1', RB: 'R1', START: 'Options', BACK: 'Create', name: 'PlayStation' },
-  xbox: { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', START: 'Start',   BACK: 'Back',   name: 'Xbox' },
+  ps:   { A: '✕', B: '○', X: '▢', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', START: 'Options', BACK: 'Create', name: 'PlayStation' },
+  xbox: { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', START: 'Start',   BACK: 'Back',   name: 'Xbox' },
 }
 
 export const padKind = (id) => (id && /dualsense|dualshock|playstation|sony|054c|0ce6|09cc/i.test(id)) ? 'ps' : 'xbox'

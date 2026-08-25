@@ -40,6 +40,26 @@ and the steps below get you past it. You only do this once.
   your library, where your games and clips live. You can put your film there.
 - ffmpeg (the video engine) is built in — you don't install anything else.
 
+## Running it from a USB stick (portable)
+
+You don't have to install anything at all. The app can keep itself, your film and
+your index in one folder, so it travels between computers with nothing left behind.
+
+1. Put **PigskinCutter.exe** (the portable download, not the Setup one) in a folder
+   on the stick.
+2. Make an empty file next to it called **portable.txt**.
+3. Run the app.
+
+It creates a **data** folder right there and uses that as your library, instead of
+your Documents. Copy the whole folder to another machine and everything comes with it.
+
+One thing deliberately stays on each computer: the hardware-encoding test result.
+The graphics chip differs from machine to machine, so the app re-tests on each one
+rather than trusting the last computer's answer.
+
+If the stick is read-only or write-protected, the app says so and falls back to your
+Documents rather than failing.
+
 ## If something goes wrong
 
 Open the app from a terminal and run it with **diagnostics** to get a report you

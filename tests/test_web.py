@@ -307,3 +307,61 @@ def test_match_plays_needs_both_sides(client):
     r = client.post("/api/match-plays", json={"film_id": 1, "dry_run": True})
     assert r.status_code == 400
     assert "Detect plays" in r.json()["error"]
+
+
+# -- scouting: sheet, tendencies, export ----------------------------------
+
+
+def test_scout_sheet_returns_rows_and_column_order(client):
+    r = client.get("/api/scout/sheet")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["count"] == 3
+    assert body["columns"][0] == "play_no"
+    assert "down" in body["columns"] and "distance" in body["columns"]
+    assert body["rows"][0]["down"] == "3"
+
+
+def test_scout_sheet_can_filter_to_one_film(client):
+    assert client.get("/api/scout/sheet", params={"film": 1}).json()["count"] == 3
+    assert client.get("/api/scout/sheet", params={"film": 99}).json()["count"] == 0
+
+
+def test_tendencies_rejects_an_unknown_dimension_with_the_valid_list(client):
+    r = client.get("/api/scout/tendencies", params={"dimension": "vibes"})
+    assert r.status_code == 400
+    assert "down" in r.json()["error"]
+
+
+def test_tendencies_returns_a_breakdown(client):
+    body = client.get("/api/scout/tendencies", params={"dimension": "down"}).json()
+    assert body["dimension"] == "down"
+    # the base fixture has no play_type tags, so there is nothing to split
+    assert body["plays"] == 0 and body["buckets"] == []
+
+
+def test_scout_export_writes_a_csv(client, tmp_path):
+    r = client.post("/api/scout/export",
+                    json={"format": "csv", "folder": str(tmp_path), "name": "sheet"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["rows"] == 3 and body["format"] == "csv"
+    written = tmp_path / "sheet.csv"
+    assert written.exists() and written.read_text(encoding="utf-8-sig").startswith("play_no")
+
+
+def test_scout_export_rejects_an_unknown_format(client, tmp_path):
+    r = client.post("/api/scout/export", json={"format": "pdf", "folder": str(tmp_path)})
+    assert r.status_code == 400
+    assert "csv" in r.json()["error"]
+
+
+def test_snapshot_404s_on_a_missing_film(client):
+    r = client.post("/api/snapshot", json={"film_id": 99, "t": 1.0})
+    assert r.status_code == 404
+
+
+def test_snapshot_path_cannot_escape_the_snapshots_folder(client):
+    """A crafted name must not read arbitrary files off the disk."""
+    r = client.get("/api/snapshot/..%2F..%2Flibrary.sqlite")
+    assert r.status_code == 404

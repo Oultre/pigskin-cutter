@@ -42,6 +42,8 @@ from .ingest import (
 from .ingest.profiles import ImportProfile, suggest_profile
 from .library import Library
 from .models import PLAY_SOURCES, SOURCE_TYPES
+from . import paths as paths_mod
+from . import scout as scout_mod
 from .paths import resolve_film_path, store_film_path
 from . import render as render_mod
 from .timecode import format_time, parse_time
@@ -118,12 +120,21 @@ def app_launch(
     except ImportError as exc:
         raise CutupError("The app needs fastapi and uvicorn installed.") from exc
 
-    # resolve the library, creating a default one on first run
+    # resolve the library, creating a default one on first run.
+    # Order: --library > CUTUP_LIBRARY > a portable folder beside the app > Documents.
     if library is None and not os.environ.get("CUTUP_LIBRARY"):
-        root = Path.home() / "Documents" / "Pigskin Cutter"
+        portable = paths_mod.portable_root()
+        if portable is not None and not paths_mod.is_writable(portable):
+            console.print(
+                f"[yellow]Portable folder isn't writable[/yellow] ({portable}) — "
+                "using your Documents instead. Copy the app somewhere you can write "
+                "to (a USB stick or your desktop) to keep everything together.")
+            portable = None
+        root = portable if portable is not None else Path.home() / "Documents" / "Pigskin Cutter"
         if not (root / "library.sqlite").exists():
             Library.init(root)
-            console.print(f"[green]Created your library[/green] at {root}")
+            where = "beside the app (portable)" if portable is not None else str(root)
+            console.print(f"[green]Created your library[/green] at {where}")
     else:
         root = Library.resolve_root(library)
         Library.open(library).close()   # validate it exists
@@ -1553,6 +1564,79 @@ def pbp_nfl_import(
         pbp_mod.to_plays(lib.conn, film, parsed, confidence)
         lib.conn.commit()
         console.print(f"[green]imported[/green] {parsed.count} pbp plays into film {film}")
+    finally:
+        lib.close()
+
+
+@app.command("scout-sheet")
+def scout_sheet_cmd(
+    film: Optional[int] = typer.Option(None, "--film", help="Only this film (default: all)."),
+    out: Optional[Path] = typer.Option(None, "--out", help="Write to this file (.csv or .xlsx)."),
+    fmt: str = typer.Option("csv", "--format", help="csv or xlsx, when --out has no suffix."),
+    limit: int = typer.Option(20, "--limit", help="Rows to show on screen."),
+    library: Optional[Path] = LibraryOpt,
+):
+    """Show the scout sheet — one row per play — and optionally export it."""
+    lib = Library.open(library)
+    try:
+        rows = scout_mod.rows_for(lib.conn, film)
+        if not rows:
+            console.print("[yellow]No plays yet.[/yellow] Tag or import some first.")
+            return
+        cols = scout_mod.columns_for(rows)
+
+        # On screen, show the scouting columns that carry data — the full sheet is
+        # far too wide for a terminal, and that's what the export is for.
+        show = [c for c in ("play_no", "clock", "down", "distance", "hash",
+                            "personnel", "off_form", "play_type", "result", "gain")
+                if c in cols]
+        table = Table(show_header=True, header_style="bold")
+        for c in show:
+            table.add_column(c)
+        for r in rows[:limit]:
+            table.add_row(*[str(r.get(c, "") or "") for c in show])
+        console.print(table)
+        console.print(f"[bold]{len(rows)}[/bold] plays, {len(cols)} columns"
+                      + (f" (showing {limit})" if len(rows) > limit else ""))
+
+        if out is not None:
+            suffix = out.suffix.lower().lstrip(".") or fmt.lower()
+            target = out if out.suffix else out.with_suffix("." + suffix)
+            writer = scout_mod.to_xlsx if suffix == "xlsx" else scout_mod.to_csv
+            written = writer(rows, target)
+            console.print(f"[green]wrote[/green] {len(rows)} rows to {written}")
+    finally:
+        lib.close()
+
+
+@app.command()
+def tendencies(
+    dimension: str = typer.Argument("down", help="down | distance | hash | off_form | personnel | quarter | possession"),
+    film: Optional[int] = typer.Option(None, "--film", help="Only this film (default: all)."),
+    library: Optional[Path] = LibraryOpt,
+):
+    """Run/pass tendencies from your scout logs, broken down however you ask."""
+    if dimension not in scout_mod.TENDENCY_DIMENSIONS:
+        raise CutupError(f"Can't break down by {dimension!r}. "
+                         f"Try one of: {', '.join(scout_mod.TENDENCY_DIMENSIONS)}.")
+    lib = Library.open(library)
+    try:
+        report = scout_mod.tendencies(scout_mod.rows_for(lib.conn, film), dimension)
+        if not report["plays"]:
+            console.print("[yellow]No run/pass plays to read tendencies from yet.[/yellow] "
+                          "Tendencies come from plays tagged with a play_type.")
+            return
+        table = Table(show_header=True, header_style="bold")
+        for c in (dimension, "plays", "run", "pass", "run %", "pass %"):
+            table.add_column(c)
+        for b in report["buckets"]:
+            table.add_row(str(b["value"]), str(b["total"]), str(b["run"]), str(b["pass"]),
+                          f"{b['run_pct']}%", f"{b['pass_pct']}%")
+        console.print(table)
+        console.print(f"[bold]{report['plays']}[/bold] scrimmage plays overall — "
+                      f"{report['run_pct']}% run / {report['pass_pct']}% pass")
+        console.print("[dim]Kicks, punts and penalties are left out — they say nothing "
+                      "about what an offense likes to call.[/dim]")
     finally:
         lib.close()
 

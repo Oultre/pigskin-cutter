@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { streamUrl, createPlay, deletePlay, getConfig } from './api.js'
+import { streamUrl, createPlay, deletePlay, getConfig, takeSnapshot } from './api.js'
 import { PAD_LABELS, padKind, useGamepad } from './gamepad.js'
 
 function fmt(t) {
@@ -11,7 +11,7 @@ function fmt(t) {
 }
 
 // Fields captured per play. down/hash have quick-keys; the rest are typed.
-const FIELD_KEYS = ['down', 'distance', 'hash', 'off_form', 'play_type']
+const FIELD_KEYS = ['down', 'distance', 'hash', 'personnel', 'off_form', 'play_type']
 
 export default function TagPass({ films, onTagged }) {
   const [filmId, setFilmId] = useState(films[0]?.id ? String(films[0].id) : '')
@@ -20,7 +20,9 @@ export default function TagPass({ films, onTagged }) {
   const [fields, setFields] = useState({})
   const [count, setCount] = useState(0)
   const [msg, setMsg] = useState('Pick a film and start marking plays.')
-  const [tagFields, setTagFields] = useState(['distance', 'off_form', 'play_type'])
+  const [tagFields, setTagFields] = useState(['distance', 'personnel', 'off_form', 'play_type'])
+  const [shot, setShot] = useState(null)        // last snapshot {url, name}
+  const [shooting, setShooting] = useState(false)
 
   useEffect(() => {
     getConfig().then((c) => { if (Array.isArray(c.tag_fields) && c.tag_fields.length) setTagFields(c.tag_fields) }).catch(() => {})
@@ -63,6 +65,24 @@ export default function TagPass({ films, onTagged }) {
       onTagged && onTagged()
     } catch (e) { flash(e.message) }
   }
+  // Scout logger's shutter: grab the frame on screen right now. Pins it to the
+  // play just saved if there is one, so the snapshot travels with its entry.
+  const snap = async () => {
+    const { filmId: fid } = s.current
+    if (!fid) { flash('pick a film first'); return }
+    const v = videoRef.current
+    if (!v) return
+    setShooting(true)
+    try {
+      const r = await takeSnapshot({
+        film_id: Number(fid), t: v.currentTime, play_id: lastIdRef.current,
+      })
+      setShot(r)
+      flash(lastIdRef.current ? 'snapshot saved to the last play' : 'snapshot saved')
+      onTagged && onTagged()
+    } catch (e) { flash(e.message) } finally { setShooting(false) }
+  }
+
   const undo = async () => {
     if (!lastIdRef.current) { flash('nothing to undo'); return }
     try {
@@ -91,6 +111,7 @@ export default function TagPass({ films, onTagged }) {
       else if (k === 'r' || k === 'R') setField('hash', 'R')
       else if (k === 'Enter') { e.preventDefault(); save() }
       else if (k === 'z' || k === 'Z') undo()
+      else if (k === 'c' || k === 'C') snap()
       else if (k === 'Escape') clearMarks()
     }
     window.addEventListener('keydown', onKey)
@@ -101,6 +122,7 @@ export default function TagPass({ films, onTagged }) {
   const pad = useGamepad({
     A: doIn, B: doOut, X: save, Y: clearMarks,
     LB: () => seek(-1), RB: () => seek(1),
+    RT: snap,
     START: togglePlay, BACK: undo,
     DUP: () => bumpDown(1), DDOWN: () => bumpDown(-1),
     DLEFT: () => seek(-5), DRIGHT: () => seek(5),
@@ -161,9 +183,16 @@ export default function TagPass({ films, onTagged }) {
 
         <div className="tag-actions">
           <button className="primary" onClick={save}>Save + next (Enter)</button>
+          <button onClick={snap} disabled={shooting}>{shooting ? 'Capturing…' : 'Snapshot (C)'}</button>
           <button onClick={undo}>Undo (Z)</button>
           <button onClick={clearMarks}>Clear (Esc)</button>
         </div>
+        {shot && (
+          <div className="shot">
+            <img src={shot.url} alt="last snapshot" />
+            <div className="hint2">Saved to your library’s <b>snapshots</b> folder{shot.play_id ? ', pinned to that play' : ''}.</div>
+          </div>
+        )}
 
         {pad && (() => {
           const L = PAD_LABELS[padKind(pad)]
@@ -171,7 +200,8 @@ export default function TagPass({ films, onTagged }) {
             [L.A, 'Mark start'], [L.B, 'Mark end'],
             [L.X, 'Save + next'], [L.Y, 'Clear marks'],
             [`${L.LB} / ${L.RB}`, 'Seek 1s'], ['D-pad ← →', 'Seek 5s'],
-            ['D-pad ↑ ↓', 'Set down'], [L.START, 'Play / pause'], [L.BACK, 'Undo'],
+            ['D-pad ↑ ↓', 'Set down'], [L.RT, 'Snapshot'],
+            [L.START, 'Play / pause'], [L.BACK, 'Undo'],
           ]
           return (
             <div className="pad-legend">
@@ -191,7 +221,7 @@ export default function TagPass({ films, onTagged }) {
         <details className="legend">
           <summary>Keyboard shortcuts</summary>
           <div>Space play/pause · ←/→ seek 1s (Shift 5s) · ,/. frame</div>
-          <div>I mark in · O mark out · 1–4 down · L/M/R hash</div>
+          <div>I mark in · O mark out · 1–4 down · L/M/R hash · C snapshot</div>
           <div>Enter save+next · Z undo · Esc clear</div>
         </details>
       </div>

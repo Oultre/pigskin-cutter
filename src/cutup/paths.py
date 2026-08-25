@@ -18,6 +18,49 @@ from pathlib import Path, PurePosixPath
 from .errors import LibraryError
 
 
+def app_dir() -> Path:
+    """The folder the app runs from — beside the .exe in a packaged build."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path.cwd().resolve()
+
+
+PORTABLE_MARKERS = ("portable.txt", "PORTABLE")
+PORTABLE_DIRNAME = "data"
+
+
+def portable_root() -> Path | None:
+    """The library folder beside the app when running portable, else ``None``.
+
+    Portable mode is the USB-stick case: app, film and index travel together and
+    nothing is written to the user's Documents. It is on when a ``data`` folder
+    sits next to a packaged executable, or when a ``portable.txt`` marker is
+    there (which also works from a source checkout, so it can be tested).
+
+    The encoder probe cache deliberately stays out of this — it is per-host
+    state (PLAN §3.5), and a stick carried to a different machine must re-probe
+    rather than trust the last computer's answer.
+    """
+    base = app_dir()
+    if any((base / m).exists() for m in PORTABLE_MARKERS):
+        return base / PORTABLE_DIRNAME          # created on first run
+    if getattr(sys, "frozen", False) and (base / PORTABLE_DIRNAME).is_dir():
+        return base / PORTABLE_DIRNAME
+    return None
+
+
+def is_writable(folder: Path) -> bool:
+    """True if we can actually create files in ``folder`` (or make it)."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / ".write-test"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def cache_dir() -> Path:
     """Per-user cache directory for host-specific state (encoder probe results)."""
     if sys.platform == "win32":

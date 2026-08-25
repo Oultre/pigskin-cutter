@@ -3,8 +3,18 @@ import {
   getFilms, getTagKeys, getTagValues, getPlays, patchPlay, postExport, streamUrl, thumbUrl,
   getPresets, savePreset, deletePreset, getSourceTypes, getLibraryFilms, registerFilm,
   deleteFilm, importFilm, importPbp, findSchedule, startAlign, startDetect, startVerify, getJob, getJobs, getExportSizes, startReel,
-  getConfig, saveConfig, findNflGames, importNflPbp, matchPlays,
+  getConfig, saveConfig, findNflGames, importNflPbp, matchPlays, getDiagnostics,
 } from './api.js'
+
+// Friendly names for the hardware encoders the engine probes for.
+const ENCODER_NAMES = {
+  h264_nvenc: 'NVIDIA (NVENC)',
+  h264_qsv: 'Intel (QuickSync)',
+  h264_amf: 'AMD (AMF)',
+  h264_videotoolbox: 'Apple (VideoToolbox)',
+  hevc_videotoolbox: 'Apple HEVC (VideoToolbox)',
+  h264_vaapi: 'Linux (VAAPI)',
+}
 import { PAD_LABELS, padKind, useGamepad } from './gamepad.js'
 
 // Native folder picker (desktop app only); returns a path or null.
@@ -14,6 +24,7 @@ async function pickFolder() {
   try { return await window.pywebview.api.pick_folder() } catch { return null }
 }
 import TagPass from './TagPass.jsx'
+import Scout from './Scout.jsx'
 import Help from './Help.jsx'
 import { getTheme, setTheme } from './theme.js'
 import { switchLibrary } from './api.js'
@@ -83,6 +94,7 @@ const I = {
   film: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="9.5" y1="13.5" x2="14.5" y2="13.5"/></svg>,
   pad: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="2" y="7" width="20" height="10" rx="5"/><line x1="7" y1="12" x2="9" y2="12"/><line x1="8" y1="11" x2="8" y2="13"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>,
   play: <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>,
+  chart: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>,
   check: <svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" fill="none" stroke="currentColor" strokeWidth="2.4"/></svg>,
   up: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10m0 0l-3.5-3.5M12 13l3.5-3.5M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" strokeWidth="1.7"/></svg>,
 }
@@ -158,6 +170,7 @@ export default function App() {
         {view === 'detect' && <AutoDetect films={films} filmId={filmId} onChanged={onDataChanged} flash={flash} nav={nav} />}
         {view === 'library' && <FilmLibrary films={films} onChanged={onDataChanged} flash={flash} nav={nav} />}
         {view === 'tag' && <div className="screen wide"><TagPass films={films} onTagged={onDataChanged} /></div>}
+        {view === 'scout' && <Scout films={films} filmId={filmId} flash={flash} nav={nav} />}
         {view === 'settings' && <Settings nav={nav} flash={flash} setError={setError} theme={theme} flipTheme={flipTheme} />}
         {view === 'help' && <Help />}
       </div>
@@ -168,7 +181,8 @@ export default function App() {
 }
 function titleFor(v) {
   return { plays: 'Clip Cutter', data: 'Data Grab', detect: 'Auto Detect',
-    library: 'Film Library', tag: 'Tag Pass', settings: 'Settings', help: 'Coach’s Guide' }[v] || ''
+    library: 'Film Library', tag: 'Tag Pass', scout: 'Scout Room',
+    settings: 'Settings', help: 'Coach’s Guide' }[v] || ''
 }
 
 // -- SETTINGS ---------------------------------------------------------------
@@ -210,8 +224,12 @@ function Settings({ nav, flash, setError, theme, flipTheme }) {
   const [clips, setClips] = useState('')
   const [reels, setReels] = useState('')
   const [busy, setBusy] = useState(false)
+  const [diag, setDiag] = useState(null)
   useEffect(() => {
     getConfig().then((c) => { setCfg(c); setClips(c.clips_dir || ''); setReels(c.reels_dir || '') }).catch((e) => setError(e.message))
+    // First call runs the smoke encodes, so it can take a moment; failure here is
+    // cosmetic — the export path probes for itself regardless.
+    getDiagnostics().then(setDiag).catch(() => {})
   }, [])
   const save = async () => {
     setBusy(true); setError('')
@@ -250,6 +268,33 @@ function Settings({ nav, flash, setError, theme, flipTheme }) {
         <div className="hint2">Pick another library folder to open it — or an empty folder to start a fresh one. The app reloads into it.</div>
       </div>
       <div className="form-card">
+        <h4 style={{ margin: '0 0 4px' }}>Speed — hardware encoding</h4>
+        <p className="hint3">Your graphics chip can cut clips far faster than the processor alone.
+          The app tests each one with a real one-second encode the first time it runs here, because
+          a card can be listed and still not work — then remembers the answer for this computer.</p>
+        {!diag && <div className="hint2">Checking…</div>}
+        {diag && diag.encoders && (
+          <div className="enc">
+            {(diag.encoders.available || []).map((e) => {
+              const on = (diag.encoders.working || []).includes(e)
+              return (
+                <div className="enc-row" key={e}>
+                  <span className={'dot' + (on ? ' on' : '')} />
+                  <b>{ENCODER_NAMES[e] || e}</b>
+                  <span className="hint2">{on ? 'working — used automatically' : 'present but not usable on this machine'}</span>
+                </div>
+              )
+            })}
+            {(diag.encoders.working || []).length === 0 && (
+              <div className="hint2" style={{ marginTop: 6 }}>
+                No accelerator passed, so clips are cut on the processor. Everything still works —
+                exports just take longer.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="form-card">
         <h4 style={{ margin: '0 0 4px' }}>Appearance</h4>
         <p className="hint3">Prefer a lighter look? Flip it here. Your choice is remembered.</p>
         <ThemeSwitch theme={theme} onChange={flipTheme} />
@@ -266,6 +311,7 @@ function Home({ nav }) {
     ['data', 'DATA', I.data, 'Data Grab', 'Pull official NFL & college play-by-play and line it up with your film.'],
     ['plays', 'REEL', I.reel, 'Build Reel', 'Stitch chosen plays into one highlight reel with labels — vertical for Reels/TikTok.'],
     ['library', 'LIBRARY', I.film, 'Film Library', 'Add a game — browse or drag & drop — and manage your film.'],
+    ['scout', 'SCOUTING', I.chart, 'Scout Room', 'Your plays as a sheet — sort, edit, export to Excel — and run/pass tendencies.'],
   ]
   return (
     <div className="home">

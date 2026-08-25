@@ -1,3 +1,3 @@
 """Pigskin Cutter: local-only football film cut-up engine (package: cutup)."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

@@ -29,6 +29,7 @@ always brings you back home.
 - **Data Grab** — pull the official play-by-play for an NFL or college game.
 - **Build Reel** — string a bunch of plays into one highlight video.
 - **Film Library** — add a game and see what's loaded.
+- **Scout Room** — your plays as a sheet, and run/pass tendencies.
 
 Underneath those, two more links: **Tag a game by hand** and **Coach's guide**.
 
@@ -210,14 +211,41 @@ Watching and trimming in Clip Cutter:
 Each screen wakes the controller separately — if you switch screens and the guide is
 missing, just press a button again.
 
-## 8. Film Library — adding a game
+## 8. Scout Room — the sheet and the tendencies
+
+Everything you log ends up here, two ways.
+
+**Scout sheet** is the spreadsheet view: one row per play, one column per thing you
+recorded. Click a column heading to sort by it, and click any cell to fix a value right
+there — it saves as you go. **Export CSV** or **Export Excel** writes the whole sheet out
+for the rest of your staff; it lands in an **exports** folder in your library and the app
+tells you the exact path.
+
+**Tendencies** turns those same plays into what an opponent likes to do. Pick a breakdown —
+*down*, *distance*, *hash*, *formation*, *personnel*, *quarter*, *possession* — and you get
+the run/pass split for each, with the play count beside it.
+
+Only scrimmage snaps are counted. A punt or a kickoff tells you nothing about what an
+offense likes to call, so those are left out of the percentages entirely rather than
+quietly watering them down.
+
+Use the film box at the top to look at one game or all of them at once.
+
+### Snapshots while you tag
+
+In **Tag a game by hand**, press `C` (or **RT** / **R2** on a controller, or the
+**Snapshot** button) to grab the frame on screen — a full-size still, saved into a
+**snapshots** folder in your library. If you've just saved a play, the snapshot is pinned
+to it, so a formation picture rides along with that play's row in the scout sheet.
+
+## 9. Film Library — adding a game
 
 Click **Add film**, then **Browse** to your game file (or drag it onto the window). If
 the film lives somewhere else on your computer, the app copies it into your library for
 you — you'll see a progress bar. Pick the film type (broadcast, All-22, Hudl, drone) and
 click **Add film**.
 
-## 9. Settings
+## 10. Settings
 
 The gear up top, next to the light/dark switch.
 
@@ -225,7 +253,24 @@ The gear up top, next to the light/dark switch.
   once and they fill in every time; you can still pick something else at export.
 - **Your film library** — the folder holding your games and index. **Switch…** opens a
   different library, or point it at an empty folder to start a fresh one.
+- **Speed — hardware encoding** — shows which graphics chip is doing the work. The app
+  runs a real one-second test encode on each one, because a card can be listed and still
+  not work, then remembers the answer for that computer. If none pass, clips are cut on
+  the processor — everything still works, exports just take longer.
 - **Appearance** — the app starts dark; flip it to light here and it remembers.
+
+## 11. Running it from a USB stick
+
+The app can keep everything — itself, your film, your index — in one folder, so you can
+carry it between the office and home with nothing installed and nothing left behind.
+
+Put **PigskinCutter.exe** in a folder on the stick, make an empty file next to it called
+**portable.txt**, and run it. It creates a **data** folder right there and uses that as
+your library instead of your Documents.
+
+One thing stays on each computer: the hardware-encoding test result. That's deliberate —
+the graphics chip is different on every machine, so the app re-tests rather than trusting
+the last computer's answer.
 
 ---
 

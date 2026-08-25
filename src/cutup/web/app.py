@@ -29,8 +29,10 @@ from .. import (
     ffmpeg as ffmpeg_mod,
     films as films_mod,
     filters as filters_mod,
+    frames as frames_mod,
     presets as presets_mod,
     render as render_mod,
+    scout as scout_mod,
     sizes as sizes_mod,
 )
 from ..ingest import pbp as pbp_mod
@@ -137,6 +139,19 @@ class MatchPlaysRequest(BaseModel):
     offset: int = 0
     skip_special: bool = False
     dry_run: bool = True
+
+
+class SnapshotRequest(BaseModel):
+    film_id: int
+    t: float                          # video seconds of the frame to grab
+    play_id: Optional[int] = None     # pin it to this play, if there is one
+
+
+class ScoutExport(BaseModel):
+    film_id: Optional[int] = None
+    format: str = "csv"               # csv | xlsx
+    folder: Optional[str] = None      # default: <library>/exports
+    name: Optional[str] = None
 
 
 class PlayCreate(BaseModel):
@@ -1014,19 +1029,87 @@ def create_app(library_root: Path) -> FastAPI:
         thumbs.mkdir(parents=True, exist_ok=True)
         out = thumbs / f"{play_id}.jpg"
         if not out.exists():
-            import subprocess
             ffmpeg = ffmpeg_mod.resolve_ffmpeg(lib.config)
             # A hair into the play reads better than the exact first frame.
-            ts = max(float(row["t_start"]) + 0.3, 0.0)
-            subprocess.run(
-                [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                 "-ss", f"{ts:.3f}", "-i", str(film), "-frames:v", "1",
-                 "-vf", "scale=320:-2", str(out)],
-                capture_output=True, check=False,
-            )
-            if not out.exists():
+            if not frames_mod.grab_frame(ffmpeg, film, row["t_start"], out,
+                                         width=320, nudge=0.3):
                 raise HTTPException(status_code=404, detail="Could not read a frame.")
         return FileResponse(out, media_type="image/jpeg")
+
+    @app.post("/api/snapshot")
+    def take_snapshot(body: SnapshotRequest, lib: Library = Depends(get_library)):
+        """Capture the frame a coach is looking at, and pin it to a play.
+
+        This is the scout logger's shutter: full-size (not the grid thumbnail),
+        written into the library's ``snapshots`` folder so it travels with the
+        film, and recorded on the play as a ``snapshot`` tag.
+        """
+        row = lib.conn.execute("SELECT path FROM films WHERE id = ?", (body.film_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="No such film.")
+        film = resolve_film_path(lib.root, row["path"])
+        if not film.exists():
+            raise CutupError("Film file not found — is the video in the library folder?")
+
+        name = frames_mod.snapshot_name(body.film_id, body.t)
+        out = lib.root / "snapshots" / name
+        ffmpeg = ffmpeg_mod.resolve_ffmpeg(lib.config)
+        if not out.exists() and not frames_mod.grab_frame(ffmpeg, film, body.t, out):
+            raise CutupError("Could not read a frame at that spot in the film.")
+
+        if body.play_id is not None:
+            lib.conn.execute("DELETE FROM tags WHERE play_id = ? AND key = 'snapshot'",
+                             (body.play_id,))
+            lib.conn.execute(
+                "INSERT INTO tags (play_id, key, value, source, confidence) "
+                "VALUES (?, 'snapshot', ?, 'tagged', 1.0)", (body.play_id, name))
+            lib.conn.commit()
+        return {"name": name, "url": "/api/snapshot/" + name, "play_id": body.play_id}
+
+    @app.get("/api/snapshot/{name}")
+    def get_snapshot(name: str, lib: Library = Depends(get_library)):
+        """Serve a saved snapshot. The name is confined to the snapshots folder."""
+        folder = (lib.root / "snapshots").resolve()
+        target = (folder / name).resolve()
+        if folder not in target.parents or not target.is_file():
+            raise HTTPException(status_code=404, detail="No such snapshot.")
+        return FileResponse(target, media_type="image/jpeg")
+
+    # -- scouting ----------------------------------------------------------
+
+    @app.get("/api/scout/sheet")
+    def scout_sheet(film: Optional[int] = None, lib: Library = Depends(get_library)):
+        """Every play as a flat sheet row, plus the column order to show them in."""
+        rows = scout_mod.rows_for(lib.conn, film)
+        return {"columns": scout_mod.columns_for(rows), "rows": rows,
+                "count": len(rows)}
+
+    @app.get("/api/scout/tendencies")
+    def scout_tendencies(dimension: str = "down", film: Optional[int] = None,
+                         lib: Library = Depends(get_library)):
+        """Run/pass split by down, distance, hash, formation, personnel…"""
+        if dimension not in scout_mod.TENDENCY_DIMENSIONS:
+            raise CutupError(
+                f"Can't break down by {dimension!r}. "
+                f"Try one of: {', '.join(scout_mod.TENDENCY_DIMENSIONS)}.")
+        rows = scout_mod.rows_for(lib.conn, film)
+        return scout_mod.tendencies(rows, dimension)
+
+    @app.post("/api/scout/export")
+    def scout_export(body: ScoutExport, lib: Library = Depends(get_library)):
+        """Write the scout sheet to CSV or Excel and report where it landed."""
+        rows = scout_mod.rows_for(lib.conn, body.film_id)
+        if not rows:
+            raise CutupError("No plays to export yet.")
+        fmt = (body.format or "csv").lower()
+        if fmt not in ("csv", "xlsx"):
+            raise CutupError(f"Unknown format {body.format!r}. Use csv or xlsx.")
+
+        folder = Path(body.folder).expanduser() if body.folder else (lib.root / "exports")
+        stem = body.name or "scout-sheet"
+        out = folder / f"{stem}.{fmt}"
+        written = (scout_mod.to_xlsx if fmt == "xlsx" else scout_mod.to_csv)(rows, out)
+        return {"path": str(written), "rows": len(rows), "format": fmt}
 
     @app.get("/api/export-sizes")
     def export_sizes():
