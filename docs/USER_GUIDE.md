@@ -21,7 +21,7 @@ your original film is never changed — the app only makes new clip files.
 
 ## The home screen: pick what you're doing
 
-When the app opens you get five big cards. Click one to start; the logo up top
+When the app opens you get six big cards. Click one to start; the logo up top
 always brings you back home.
 
 - **Clip Cutter** — find plays and make clips. This is where you'll spend most of your time.
@@ -105,7 +105,8 @@ Four boxes; which you use depends on your film.
 **Broadcast — read the game clock.** For a TV-broadcast game, this reads the on-screen
 game clock and lines your imported play-by-play up with the video, so you don't tag
 anything. It needs the play-by-play imported first (see Data Grab) and a visible clock
-in the picture. Takes several minutes.
+in the picture. Takes several minutes — once it gets going it tells you roughly how much
+time is left.
 
 **All-22 & coaches film — detect scene cuts.** On All-22 and end-zone film every play
 is its own camera cut, so no game clock is needed — this splits the film at those cuts
@@ -163,7 +164,7 @@ screen click **Tag a game by hand** and pick the film.
 | Keyboard | Does |
 |---|---|
 | `Space` | play / pause |
-| `←` `→` | back / forward 1 second (hold `Shift` for 5) |
+| `←` `→` | back / forward 1 second (hold `Shift` for 5) — **hold the key and it speeds up** |
 | `,` `.` | step one frame |
 | `I` / `O` | mark the start / end of a play |
 | `1`–`4` | set the down |
@@ -194,6 +195,9 @@ Tagging (Xbox labels, PlayStation in parentheses):
 | `LB` / `RB` (`L1` / `R1`) | jump back / forward 1 second |
 | D-pad `←` `→` | jump 5 seconds |
 | D-pad `↑` `↓` | set the down |
+| **Left stick** | **scrub — lean gently to creep, push to fly** |
+| `LT` (`L2`) | hold while scrubbing to go much faster |
+| `RT` (`R2`) | snapshot the frame on screen |
 | `Start` (`Options`) | play / pause |
 | `Back` (`Create`) | undo the last play |
 
@@ -204,9 +208,16 @@ Watching and trimming in Clip Cutter:
 | `Start` (`Options`) | play / pause |
 | `LB` / `RB` (`L1` / `R1`) | jump 1 second |
 | D-pad `←` `→` | jump 5 seconds |
+| **Left stick** | **scrub — lean gently to creep, push to fly** |
+| `LT` (`L2`) | hold while scrubbing to go much faster |
 | `A` (`✕`) | set the start at the playhead |
 | `B` (`○`) | set the end at the playhead |
 | `X` / `Y` (`▢` / `△`) | trim the tail by a tenth of a second |
+
+**The left stick is the good part.** Fixed jumps get you near a play; the stick gets you
+on the snap. Barely off centre and the film creeps by slower than real time, so you can
+find the exact frame; push it all the way and you cross a quarter in seconds. A readout on
+screen tells you how fast you're going.
 
 Each screen wakes the controller separately — if you switch screens and the guide is
 missing, just press a button again.

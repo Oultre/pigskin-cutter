@@ -365,3 +365,76 @@ def test_snapshot_path_cannot_escape_the_snapshots_folder(client):
     """A crafted name must not read arbitrary files off the disk."""
     r = client.get("/api/snapshot/..%2F..%2Flibrary.sqlite")
     assert r.status_code == 404
+
+
+# -- job time estimates ----------------------------------------------------
+
+from datetime import datetime, timedelta            # noqa: E402
+
+from cutup.web.app import _human_eta, _with_eta     # noqa: E402
+
+
+def _job(**kw):
+    j = {"kind": "align", "status": "running", "frames": 0, "total": 100,
+         "started": (datetime.now() - timedelta(seconds=60)).isoformat(timespec="seconds")}
+    j.update(kw)
+    return j
+
+
+def test_eta_extrapolates_from_the_jobs_own_pace():
+    """A quarter done after 60s means roughly 180s to go."""
+    out = _with_eta(_job(frames=25))
+    assert 170 <= out["eta_seconds"] <= 190
+    assert "minutes left" in out["eta"]
+
+
+def test_no_eta_before_any_progress():
+    """Estimating from zero work is a guess, not an estimate."""
+    assert "eta" not in _with_eta(_job(frames=0))
+
+
+def test_no_eta_in_the_first_few_seconds():
+    """Extrapolating off the first instant produces nonsense."""
+    fresh = _job(frames=1, started=datetime.now().isoformat(timespec="seconds"))
+    assert "eta" not in _with_eta(fresh)
+
+
+def test_no_eta_for_a_finished_job():
+    assert "eta" not in _with_eta(_job(frames=50, status="done"))
+    assert "eta" not in _with_eta(_job(frames=50, status="failed"))
+
+
+def test_no_eta_for_a_job_with_no_measurable_progress():
+    """The NFL download has no denominator, so it must not invent one."""
+    assert "eta" not in _with_eta(_job(kind="nflpbp", frames=5))
+
+
+def test_no_eta_once_the_work_is_complete():
+    assert "eta" not in _with_eta(_job(frames=100))
+
+
+def test_a_corrupt_start_time_does_not_crash_the_jobs_endpoint():
+    assert "eta" not in _with_eta(_job(frames=25, started="not a timestamp"))
+    assert "eta" not in _with_eta(_job(frames=25, started=None))
+
+
+def test_each_job_kind_uses_its_own_progress_fields():
+    assert "eta" in _with_eta(_job(kind="verify", done=25, total=100))
+    assert "eta" in _with_eta(_job(kind="detect", processed=25, total=100))
+    assert "eta" in _with_eta(_job(kind="reel", done=1, total=8))
+
+
+@pytest.mark.parametrize("secs,expected", [
+    (10, "under a minute left"), (44, "under a minute left"),
+    (60, "about a minute left"), (300, "about 5 minutes left"),
+    (3600 * 2, "about 2.0 hours left"),
+])
+def test_eta_wording_is_rounded_not_falsely_precise(secs, expected):
+    assert _human_eta(secs) == expected
+
+
+def test_jobs_endpoint_does_not_mutate_the_stored_job(client):
+    """The estimate is derived at read time; it must not leak into job state."""
+    job = _job(frames=25)
+    out = _with_eta(job)
+    assert "eta" in out and "eta" not in job

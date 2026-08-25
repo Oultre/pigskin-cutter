@@ -15,7 +15,7 @@ const ENCODER_NAMES = {
   hevc_videotoolbox: 'Apple HEVC (VideoToolbox)',
   h264_vaapi: 'Linux (VAAPI)',
 }
-import { PAD_LABELS, padKind, useGamepad } from './gamepad.js'
+import { PAD_LABELS, applyScrub, padKind, scrubRate, useGamepad } from './gamepad.js'
 
 // Native folder picker (desktop app only); returns a path or null.
 const hasFolderPicker = () => typeof window !== 'undefined' && window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder
@@ -572,7 +572,7 @@ function Preview({ play, onChange }) {
     DLEFT: () => seekBy(-5), DRIGHT: () => seekBy(5),
     A: () => toHead('t_start'), B: () => toHead('t_end'),
     X: () => nudge('t_end', -0.1), Y: () => nudge('t_end', 0.1),
-  })
+  }, (gp, dt) => applyScrub(v.current, scrubRate(gp), dt))
 
   if (!play) return (
     <div className="pv-empty">
@@ -599,6 +599,7 @@ function Preview({ play, onChange }) {
             <div className="pad-legend-head">🎮 {L.name} controller</div>
             <div className="pad-legend-grid">
               {[[L.START, 'Play / pause'], [`${L.LB} / ${L.RB}`, 'Seek 1s'], ['D-pad ← →', 'Seek 5s'],
+                ['Left stick', 'Scrub — lean slow, push fast'], [L.LT, 'Hold to fly'],
                 [L.A, 'Set start here'], [L.B, 'Set end here'], [`${L.X} / ${L.Y}`, 'Trim end ∓0.1']].map(([btn, act]) => (
                 <div className="pad-legend-row" key={act}><span className="pad-btn">{btn}</span><span className="pad-act">{act}</span></div>
               ))}
@@ -933,6 +934,7 @@ function AutoDetect({ films, filmId, onChanged, flash, nav }) {
           <b>{job.phase}</b> — {job.message}
           {job.status === 'running' && job.total > 0 && <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, Math.round(100 * job.frames / job.total))}%` }} /></div>}
           {job.status === 'running' && <div>{Math.round(job.frames)}s of {Math.round(job.total)}s of film scanned · {job.samples} clock reads</div>}
+          {job.eta && <div className="eta">{job.eta}</div>}
         </div>}
       </div>
 
@@ -952,7 +954,9 @@ function AutoDetect({ films, filmId, onChanged, flash, nav }) {
         </div>
         {job2 && <div className={'job' + (job2.status === 'failed' ? ' bad' : '')}>
           {job2.message}
+          {job2.status === 'running' && job2.total > 0 && <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, Math.round(100 * job2.processed / job2.total))}%` }} /></div>}
           {job2.status === 'running' && <div>{job2.processed}s of film scanned…</div>}
+          {job2.eta && <div className="eta">{job2.eta}</div>}
         </div>}
       </div>
 
@@ -1009,6 +1013,7 @@ function AutoDetect({ films, filmId, onChanged, flash, nav }) {
             <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.round(100 * jobV.done / jobV.total)}%` }} /></div>
             <div>{jobV.done} of {jobV.total} checked · <span style={{ color: 'var(--teal)' }}>{jobV.match} verified</span> · <span style={{ color: 'var(--amber)' }}>{jobV.mismatch} review</span> · {jobV.unread} unread</div>
           </>}
+          {jobV.eta && <div className="eta">{jobV.eta}</div>}
         </div>}
       </div>
       {error && <div className="error" style={{ maxWidth: 720 }}>{error}</div>}

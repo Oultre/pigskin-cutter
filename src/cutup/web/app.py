@@ -193,6 +193,60 @@ def _tags(conn, play_id: int) -> dict:
     return {r["key"]: r["value"] for r in rows}
 
 
+# Which fields carry "how far along" for each kind of job, as (done, total).
+_PROGRESS_FIELDS = {
+    "align": ("frames", "total"),
+    "detect": ("processed", "total"),
+    "verify": ("done", "total"),
+    "reel": ("done", "total"),
+    "import": ("done", "total"),
+}
+
+
+def _human_eta(secs: float) -> str:
+    """Round an estimate to something a coach can act on, never false precision."""
+    if secs < 45:
+        return "under a minute left"
+    mins = secs / 60
+    if mins < 1.5:
+        return "about a minute left"
+    if mins < 60:
+        return f"about {round(mins)} minutes left"
+    return f"about {secs / 3600:.1f} hours left"
+
+
+def _with_eta(job: dict) -> dict:
+    """Attach a remaining-time estimate, measured from the job's own pace.
+
+    Only once a job has actually done some work and run long enough to have a
+    steady rate: an estimate extrapolated from the first half-second is noise,
+    and a confidently wrong "2 seconds left" is worse than saying nothing.
+    """
+    if job.get("status") != "running":
+        return job
+    fields = _PROGRESS_FIELDS.get(job.get("kind"))
+    if not fields:
+        return job
+    done = float(job.get(fields[0]) or 0)
+    total = float(job.get(fields[1]) or 0)
+    if done <= 0 or total <= 0:
+        return job
+    try:
+        elapsed = (datetime.now() - datetime.fromisoformat(job["started"])).total_seconds()
+    except (KeyError, TypeError, ValueError):
+        return job
+    if elapsed < 5:
+        return job
+    frac = min(done / total, 1.0)
+    if frac >= 1.0:
+        return job
+    out = dict(job)
+    remaining = elapsed / frac - elapsed
+    out["eta_seconds"] = round(remaining)
+    out["eta"] = _human_eta(remaining)
+    return out
+
+
 def _serialize_play(conn, row) -> dict:
     return {
         "id": row["id"],
@@ -777,7 +831,8 @@ def create_app(library_root: Path) -> FastAPI:
 
     @app.post("/api/detect")
     def start_detect(body: DetectRequest, lib: Library = Depends(get_library)):
-        row = lib.conn.execute("SELECT path FROM films WHERE id = ?", (body.film_id,)).fetchone()
+        row = lib.conn.execute("SELECT path, duration FROM films WHERE id = ?",
+                               (body.film_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="No such film.")
         if not resolve_film_path(lib.root, row["path"]).exists():
@@ -788,6 +843,9 @@ def create_app(library_root: Path) -> FastAPI:
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "detect", "status": "running", "phase": "starting",
                         "processed": 0, "placed": 0, "message": "Starting…",
+                        # scanning runs to the end of the film (or the requested
+                        # window), which is what makes the ETA computable
+                        "total": (body.end or row["duration"] or 0) - body.start,
                         "started": datetime.now().isoformat(timespec="seconds")}
         threading.Thread(target=_detect_job, args=(app.state.library_root, job_id, jobs, body),
                          daemon=True).start()
@@ -834,14 +892,15 @@ def create_app(library_root: Path) -> FastAPI:
 
     @app.get("/api/jobs")
     def list_jobs():
-        return sorted(app.state.jobs.values(), key=lambda j: j.get("started", ""), reverse=True)
+        return [_with_eta(j) for j in
+                sorted(app.state.jobs.values(), key=lambda j: j.get("started", ""), reverse=True)]
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str):
         job = app.state.jobs.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="No such job.")
-        return job
+        return _with_eta(job)
 
     @app.delete("/api/films/{film_id}")
     def remove_film(film_id: int, lib: Library = Depends(get_library)):

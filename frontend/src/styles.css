@@ -251,6 +251,17 @@ label.fld { display: block; font-size: 11px; color: var(--dim); margin: 10px 0 5
 .enc-row .dot.on { background: var(--teal, #2f8f83); }
 .enc-row .hint2 { margin: 0; }
 
+/* remaining-time estimate on a long job */
+.eta { margin-top: 4px; color: var(--accent); font-size: 12px; }
+
+/* live scrub-rate readout while the stick is deflected */
+.scrub-live {
+  margin-top: 8px; padding: 5px 10px; border-radius: 6px;
+  background: var(--panel2); border: 1px solid var(--accent);
+  color: var(--fg); font-size: 12px; font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
 /* last scout snapshot, under the tag-pass actions */
 .shot { margin-top: 10px; }
 .shot img { width: 100%; max-width: 320px; border-radius: 8px; border: 1px solid var(--line2); display: block; }

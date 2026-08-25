@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { streamUrl, createPlay, deletePlay, getConfig, takeSnapshot } from './api.js'
-import { PAD_LABELS, padKind, useGamepad } from './gamepad.js'
+import { PAD_LABELS, applyScrub, padKind, scrubRate, useGamepad } from './gamepad.js'
 
 function fmt(t) {
   if (t === null || t === undefined) return '—'
@@ -23,6 +23,9 @@ export default function TagPass({ films, onTagged }) {
   const [tagFields, setTagFields] = useState(['distance', 'personnel', 'off_form', 'play_type'])
   const [shot, setShot] = useState(null)        // last snapshot {url, name}
   const [shooting, setShooting] = useState(false)
+  const [scrub, setScrub] = useState(0)         // live scrub rate, for the readout
+  const scrubRef = useRef(0)
+  const setScrubbing = (r) => { scrubRef.current = r; setScrub(r) }
 
   useEffect(() => {
     getConfig().then((c) => { if (Array.isArray(c.tag_fields) && c.tag_fields.length) setTagFields(c.tag_fields) }).catch(() => {})
@@ -94,13 +97,26 @@ export default function TagPass({ films, onTagged }) {
 
   // keyboard (bound once; handlers read refs / functional setState so stay fresh)
   useEffect(() => {
+    // Browsers repeat keydown while a key is held; count the repeats to ramp the
+    // step size, and reset the moment the key comes up.
+    let held = 0
+    const MAX_STEP = 20
+    const heldStep = (e) => {
+      const base = e.shiftKey ? 5 : 1
+      held = e.repeat ? held + 1 : 0
+      return Math.min(base * (1 + held * 0.35), MAX_STEP)
+    }
+    const onUp = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') held = 0 }
     const onKey = (e) => {
       const t = e.target
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
       const k = e.key
       if (k === ' ') { e.preventDefault(); togglePlay() }
-      else if (k === 'ArrowLeft') { e.preventDefault(); seek(e.shiftKey ? -5 : -1) }
-      else if (k === 'ArrowRight') { e.preventDefault(); seek(e.shiftKey ? 5 : 1) }
+      // Holding an arrow ramps up: a tap still steps 1s, but leaning on it
+      // accelerates so you can cross a quarter without hammering the key. No new
+      // bindings, so nothing collides with the L/M/R hash keys.
+      else if (k === 'ArrowLeft') { e.preventDefault(); seek(-heldStep(e)) }
+      else if (k === 'ArrowRight') { e.preventDefault(); seek(heldStep(e)) }
       else if (k === ',') seek(-1 / fps)
       else if (k === '.') seek(1 / fps)
       else if (k === 'i' || k === 'I') doIn()
@@ -115,7 +131,11 @@ export default function TagPass({ films, onTagged }) {
       else if (k === 'Escape') clearMarks()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp)
+    }
   }, [fps])
 
   // gamepad — same button → action mapping as before, via the shared poller
@@ -126,6 +146,10 @@ export default function TagPass({ films, onTagged }) {
     START: togglePlay, BACK: undo,
     DUP: () => bumpDown(1), DDOWN: () => bumpDown(-1),
     DLEFT: () => seek(-5), DRIGHT: () => seek(5),
+  }, (gp, dt) => {
+    const rate = scrubRate(gp)
+    if (rate && applyScrub(videoRef.current, rate, dt)) setScrubbing(rate)
+    else if (!rate && scrubRef.current) setScrubbing(0)
   })
 
   const pendingDur = (markIn != null && markOut != null) ? Math.max(0, markOut - markIn) : null
@@ -181,6 +205,13 @@ export default function TagPass({ films, onTagged }) {
           ))}
         </div>
 
+        {scrub !== 0 && (
+          <div className="scrub-live">
+            {scrub < 0 ? '◀◀' : '▶▶'} {Math.abs(scrub) < 1
+              ? 'creeping'
+              : `${Math.abs(scrub).toFixed(1)}× scrub`}
+          </div>
+        )}
         <div className="tag-actions">
           <button className="primary" onClick={save}>Save + next (Enter)</button>
           <button onClick={snap} disabled={shooting}>{shooting ? 'Capturing…' : 'Snapshot (C)'}</button>
@@ -201,6 +232,8 @@ export default function TagPass({ films, onTagged }) {
             [L.X, 'Save + next'], [L.Y, 'Clear marks'],
             [`${L.LB} / ${L.RB}`, 'Seek 1s'], ['D-pad ← →', 'Seek 5s'],
             ['D-pad ↑ ↓', 'Set down'], [L.RT, 'Snapshot'],
+            ['Left stick', 'Scrub — lean for slow, push for fast'],
+            [L.LT, 'Hold while scrubbing to fly'],
             [L.START, 'Play / pause'], [L.BACK, 'Undo'],
           ]
           return (

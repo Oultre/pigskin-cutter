@@ -18,7 +18,7 @@ export default function Help() {
 
       <section>
         <h2>The home screen: pick what you&rsquo;re doing</h2>
-        <p>When the app opens you get five big buttons. Click one to start; the logo up top
+        <p>When the app opens you get six big buttons. Click one to start; the logo up top
           always brings you back home.</p>
         <ul>
           <li><b>Clip Cutter</b> — find plays and make clips. This is where you&rsquo;ll spend most of your time.</li>
@@ -132,7 +132,7 @@ export default function Help() {
           game controller? See <b>Using a game controller</b> below.</p>
         <div className="keys">
           <div><Kbd>Space</Kbd> play / pause</div>
-          <div><Kbd>&larr;</Kbd> <Kbd>&rarr;</Kbd> jump back / forward 1 second (hold <Kbd>Shift</Kbd> for 5)</div>
+          <div><Kbd>&larr;</Kbd> <Kbd>&rarr;</Kbd> jump back / forward 1 second (hold <Kbd>Shift</Kbd> for 5) — <i>hold the key down and it speeds up</i></div>
           <div><Kbd>,</Kbd> <Kbd>.</Kbd> step one frame</div>
           <div><Kbd>I</Kbd> mark the start of a play &nbsp; <Kbd>O</Kbd> mark the end</div>
           <div><Kbd>1</Kbd>&ndash;<Kbd>4</Kbd> set the down &nbsp; <Kbd>L</Kbd> <Kbd>M</Kbd> <Kbd>R</Kbd> set the hash</div>
@@ -180,6 +180,8 @@ export default function Help() {
           <div><Kbd>X</Kbd> (<Kbd>▢</Kbd>) save and move on &nbsp; <Kbd>Y</Kbd> (<Kbd>△</Kbd>) clear</div>
           <div><Kbd>LB</Kbd> <Kbd>RB</Kbd> (<Kbd>L1</Kbd> <Kbd>R1</Kbd>) jump 1 second</div>
           <div>D-pad <Kbd>&larr;</Kbd> <Kbd>&rarr;</Kbd> jump 5 seconds &nbsp; D-pad <Kbd>&uarr;</Kbd> <Kbd>&darr;</Kbd> set the down</div>
+          <div><Kbd>Left stick</Kbd> scrub — lean gently to creep, push to fly</div>
+          <div><Kbd>LT</Kbd> (<Kbd>L2</Kbd>) hold while scrubbing to go much faster</div>
           <div><Kbd>RT</Kbd> (<Kbd>R2</Kbd>) snapshot the frame on screen</div>
           <div><Kbd>Start</Kbd> (<Kbd>Options</Kbd>) play / pause &nbsp; <Kbd>Back</Kbd> (<Kbd>Create</Kbd>) undo</div>
         </div>
@@ -190,6 +192,10 @@ export default function Help() {
           <div><Kbd>A</Kbd> (<Kbd>✕</Kbd>) set start here &nbsp; <Kbd>B</Kbd> (<Kbd>○</Kbd>) set end here</div>
           <div><Kbd>X</Kbd> / <Kbd>Y</Kbd> (<Kbd>▢</Kbd> / <Kbd>△</Kbd>) trim the tail by a tenth of a second</div>
         </div>
+        <p><b>The left stick is the good part.</b> Fixed jumps get you near a play; the stick gets you
+          on the snap. Barely off centre and the film creeps by slower than real time so you can find
+          the exact frame; push it all the way and you cross a quarter in seconds. A readout on screen
+          tells you how fast you&rsquo;re going. It works the same in the Clip Cutter preview.</p>
         <p className="tip">Each screen wakes the controller separately — if you switch screens and the guide
           is missing, just press a button again.</p>
       </section>
