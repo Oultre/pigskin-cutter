@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { streamUrl, createPlay, deletePlay, getConfig, takeSnapshot } from './api.js'
+import { streamUrl, chartPlay, deletePlay, getConfig } from './api.js'
 import { PAD_LABELS, applyScrub, padKind, scrubRate, useGamepad } from './gamepad.js'
 
 function fmt(t) {
@@ -21,7 +21,8 @@ export default function TagPass({ films, onTagged }) {
   const [count, setCount] = useState(0)
   const [msg, setMsg] = useState('Pick a film and start marking plays.')
   const [tagFields, setTagFields] = useState(['distance', 'personnel', 'off_form', 'play_type'])
-  const [shot, setShot] = useState(null)        // last snapshot {url, name}
+  const [shot, setShot] = useState(null)        // last frame grab {url, name}
+  const [filled, setFilled] = useState('')      // what Chart Play worked out
   const [shooting, setShooting] = useState(false)
   const [scrub, setScrub] = useState(0)         // live scrub rate, for the readout
   const scrubRef = useRef(0)
@@ -54,34 +55,25 @@ export default function TagPass({ films, onTagged }) {
     return { ...f, down: String(nx) }
   })
 
-  const save = async () => {
+  // Chart Play: one action. Creates the row from the marked in/out, carries the
+  // context forward, works out the new down & distance, and grabs the frame —
+  // so a coach confirms what was filled in rather than typing it every snap.
+  const chart = async () => {
     const { markIn: mi, markOut: mo, fields: fl, filmId: fid } = s.current
     if (!fid) { flash('pick a film first'); return }
     if (mi == null || mo == null || mo <= mi) { flash('need in < out'); return }
     const tags = Object.fromEntries(Object.entries(fl).filter(([, v]) => v !== '' && v != null))
-    try {
-      const p = await createPlay({ film_id: Number(fid), t_start: mi, t_end: mo, tags })
-      lastIdRef.current = p.id
-      setCount((c) => c + 1); setMarkIn(null); setMarkOut(null); setFields({})
-      const v = videoRef.current; if (v) v.currentTime = mo
-      flash('saved play #' + p.play_no)
-      onTagged && onTagged()
-    } catch (e) { flash(e.message) }
-  }
-  // Scout logger's shutter: grab the frame on screen right now. Pins it to the
-  // play just saved if there is one, so the snapshot travels with its entry.
-  const snap = async () => {
-    const { filmId: fid } = s.current
-    if (!fid) { flash('pick a film first'); return }
-    const v = videoRef.current
-    if (!v) return
     setShooting(true)
     try {
-      const r = await takeSnapshot({
-        film_id: Number(fid), t: v.currentTime, play_id: lastIdRef.current,
+      const r = await chartPlay({
+        film_id: Number(fid), t_start: mi, t_end: mo, tags, snapshot: true,
       })
-      setShot(r)
-      flash(lastIdRef.current ? 'snapshot saved to the last play' : 'snapshot saved')
+      lastIdRef.current = r.play.id
+      setShot(r.snapshot)
+      setFilled(r.filled)
+      setCount((c) => c + 1); setMarkIn(null); setMarkOut(null); setFields({})
+      const v = videoRef.current; if (v) v.currentTime = mo
+      flash(`charted play #${r.play.play_no} — ${r.filled}`)
       onTagged && onTagged()
     } catch (e) { flash(e.message) } finally { setShooting(false) }
   }
@@ -125,9 +117,9 @@ export default function TagPass({ films, onTagged }) {
       else if (k === 'l' || k === 'L') setField('hash', 'L')
       else if (k === 'm' || k === 'M') setField('hash', 'M')
       else if (k === 'r' || k === 'R') setField('hash', 'R')
-      else if (k === 'Enter') { e.preventDefault(); save() }
+      else if (k === 'Enter') { e.preventDefault(); chart() }
       else if (k === 'z' || k === 'Z') undo()
-      else if (k === 'c' || k === 'C') snap()
+      else if (k === 'c' || k === 'C') chart()
       else if (k === 'Escape') clearMarks()
     }
     window.addEventListener('keydown', onKey)
@@ -140,9 +132,9 @@ export default function TagPass({ films, onTagged }) {
 
   // gamepad — same button → action mapping as before, via the shared poller
   const pad = useGamepad({
-    A: doIn, B: doOut, X: save, Y: clearMarks,
+    A: doIn, B: doOut, X: chart, Y: clearMarks,
     LB: () => seek(-1), RB: () => seek(1),
-    RT: snap,
+    RT: chart,
     START: togglePlay, BACK: undo,
     DUP: () => bumpDown(1), DDOWN: () => bumpDown(-1),
     DLEFT: () => seek(-5), DRIGHT: () => seek(5),
@@ -213,15 +205,23 @@ export default function TagPass({ films, onTagged }) {
           </div>
         )}
         <div className="tag-actions">
-          <button className="primary" onClick={save}>Save + next (Enter)</button>
-          <button onClick={snap} disabled={shooting}>{shooting ? 'Capturing…' : 'Snapshot (C)'}</button>
+          <button className="primary" onClick={chart} disabled={shooting}>
+            {shooting ? 'Charting…' : 'Chart Play (C or Enter)'}
+          </button>
           <button onClick={undo}>Undo (Z)</button>
           <button onClick={clearMarks}>Clear (Esc)</button>
         </div>
+        {filled && (
+          <div className="filled">
+            <b>Filled in for you:</b> {filled}
+            <div className="hint2">These are worked out from the last play, so they show as
+              guesses until you confirm or change them.</div>
+          </div>
+        )}
         {shot && (
           <div className="shot">
-            <img src={shot.url} alt="last snapshot" />
-            <div className="hint2">Saved to your library’s <b>snapshots</b> folder{shot.play_id ? ', pinned to that play' : ''}.</div>
+            <img src={shot.url} alt="frame from the charted play" />
+            <div className="hint2">Frame saved to your library’s <b>snapshots</b> folder.</div>
           </div>
         )}
 
@@ -229,9 +229,9 @@ export default function TagPass({ films, onTagged }) {
           const L = PAD_LABELS[padKind(pad)]
           const rows = [
             [L.A, 'Mark start'], [L.B, 'Mark end'],
-            [L.X, 'Save + next'], [L.Y, 'Clear marks'],
+            [L.X, 'Chart Play'], [L.Y, 'Clear marks'],
             [`${L.LB} / ${L.RB}`, 'Seek 1s'], ['D-pad ← →', 'Seek 5s'],
-            ['D-pad ↑ ↓', 'Set down'], [L.RT, 'Snapshot'],
+            ['D-pad ↑ ↓', 'Set down'], [L.RT, 'Chart Play'],
             ['Left stick', 'Scrub — lean for slow, push for fast'],
             [L.LT, 'Hold while scrubbing to fly'],
             [L.START, 'Play / pause'], [L.BACK, 'Undo'],
@@ -254,8 +254,8 @@ export default function TagPass({ films, onTagged }) {
         <details className="legend">
           <summary>Keyboard shortcuts</summary>
           <div>Space play/pause · ←/→ seek 1s (Shift 5s) · ,/. frame</div>
-          <div>I mark in · O mark out · 1–4 down · L/M/R hash · C snapshot</div>
-          <div>Enter save+next · Z undo · Esc clear</div>
+          <div>I mark in · O mark out · 1–4 down · L/M/R hash · C chart play</div>
+          <div>Enter or C chart play · Z undo · Esc clear</div>
         </details>
       </div>
     </div>

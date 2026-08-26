@@ -262,7 +262,14 @@ label.fld { display: block; font-size: 11px; color: var(--dim); margin: 10px 0 5
   display: inline-block;
 }
 
-/* last scout snapshot, under the tag-pass actions */
+/* what Chart Play worked out, shown so it can be corrected */
+.filled {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+  background: var(--panel2); border: 1px solid var(--line2); color: var(--fg);
+}
+.filled .hint2 { margin-top: 3px; }
+
+/* last frame grab, under the tag-pass actions */
 .shot { margin-top: 10px; }
 .shot img { width: 100%; max-width: 320px; border-radius: 8px; border: 1px solid var(--line2); display: block; }
 .shot .hint2 { margin-top: 4px; }

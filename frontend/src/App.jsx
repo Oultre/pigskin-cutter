@@ -181,8 +181,8 @@ export default function App() {
 }
 function titleFor(v) {
   return { plays: 'Clip Cutter', data: 'Data Grab', detect: 'Auto Detect',
-    library: 'Film Library', tag: 'Tag Pass', scout: 'Scout Room',
-    settings: 'Settings', help: 'Coach’s Guide' }[v] || ''
+    library: 'Film Library', tag: 'Chart A Game', scout: 'Scout Room',
+    settings: 'Settings', help: 'Coaches Guide' }[v] || ''
 }
 
 // -- SETTINGS ---------------------------------------------------------------
@@ -330,7 +330,7 @@ function Home({ nav }) {
         ))}
       </div>
       <div className="home-foot">
-        <a onClick={() => nav('tag')}>Tag a game by hand</a>
+        <a onClick={() => nav('tag')}>Chart A Game</a>
         <a onClick={() => nav('help')}>Coach&rsquo;s guide</a>
       </div>
     </div>

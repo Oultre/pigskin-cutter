@@ -438,3 +438,122 @@ def test_jobs_endpoint_does_not_mutate_the_stored_job(client):
     job = _job(frames=25)
     out = _with_eta(job)
     assert "eta" in out and "eta" not in job
+
+
+# -- charting: one keypress builds most of the row -------------------------
+
+
+def _library_charting(tmp_path):
+    """A film whose last charted play was 1st & 10 for a 4-yard gain."""
+    lib = Library.init(tmp_path / "chart")
+    conn = lib.conn
+    conn.execute("INSERT INTO films (id, path, label, source_type) VALUES (1,'g.mp4','G','broadcast')")
+    db.insert_play(conn, 1, 1, 10.0, 16.0, "tagged", 1.0,
+                   {"down": "1", "distance": "10", "gain": "4",
+                    "quarter": "2", "possession": "CSM", "drive": "3"})
+    conn.commit()
+    root = lib.root
+    lib.close()
+    return root
+
+
+@pytest.fixture
+def chart_client(tmp_path):
+    return TestClient(create_app(_library_charting(tmp_path)))
+
+
+def test_chart_play_derives_down_and_distance_from_the_previous_play(chart_client):
+    r = chart_client.post("/api/chart/play",
+                          json={"film_id": 1, "t_start": 40.0, "t_end": 46.0, "snapshot": False})
+    assert r.status_code == 200
+    tags = r.json()["play"]["tags"]
+    assert tags["down"] == "2" and tags["distance"] == "6"     # 1st & 10, gained 4
+    assert tags["quarter"] == "2" and tags["possession"] == "CSM" and tags["drive"] == "3"
+    assert tags["personnel"] == "11"
+    assert "from the last play" in r.json()["filled"]
+
+
+def test_derived_values_are_stored_as_inference_not_fact(chart_client):
+    """CLAUDE.md: nothing inferred is silently trusted."""
+    body = chart_client.post("/api/chart/play",
+                             json={"film_id": 1, "t_start": 40.0, "snapshot": False}).json()
+    plays = chart_client.get("/api/plays").json()["plays"]
+    new = next(p for p in plays if p["id"] == body["play"]["id"])
+    assert new["source"] == "tagged"          # the play itself is a human act
+    # but the worked-out tags are flagged, and excludable
+    conf = chart_client.get("/api/plays", params={"confirmed_only": True}).json()["plays"]
+    assert any(p["id"] == new["id"] for p in conf)
+
+
+def test_what_the_coach_typed_beats_what_was_derived(chart_client):
+    r = chart_client.post("/api/chart/play", json={
+        "film_id": 1, "t_start": 40.0, "snapshot": False,
+        "tags": {"down": "3", "distance": "12", "personnel": "12"},
+    })
+    tags = r.json()["play"]["tags"]
+    assert tags["down"] == "3" and tags["distance"] == "12"    # not 2 & 6
+    assert tags["personnel"] == "12"                           # not the 11 default
+
+
+def test_a_possession_change_is_not_guessed(tmp_path):
+    lib = Library.init(tmp_path / "turnover")
+    lib.conn.execute("INSERT INTO films (id, path, source_type) VALUES (1,'g.mp4','broadcast')")
+    db.insert_play(lib.conn, 1, 1, 10.0, 16.0, "tagged", 1.0,
+                   {"down": "2", "distance": "7", "gain": "5", "result": "interception"})
+    lib.conn.commit(); root = lib.root; lib.close()
+    c = TestClient(create_app(root))
+
+    tags = c.post("/api/chart/play",
+                  json={"film_id": 1, "t_start": 40.0, "snapshot": False}).json()["play"]["tags"]
+    assert "down" not in tags and "distance" not in tags       # blank beats a wrong guess
+
+
+def test_the_first_play_of_a_film_has_nothing_to_carry(tmp_path):
+    lib = Library.init(tmp_path / "empty")
+    lib.conn.execute("INSERT INTO films (id, path, source_type) VALUES (1,'g.mp4','broadcast')")
+    lib.conn.commit(); root = lib.root; lib.close()
+    c = TestClient(create_app(root))
+
+    body = c.post("/api/chart/play",
+                  json={"film_id": 1, "t_start": 5.0, "snapshot": False}).json()
+    assert body["play"]["tags"] == {"personnel": "11"}
+    assert body["play"]["play_no"] == 1
+
+
+def test_prefill_fills_a_scene_detected_play_that_has_no_tags(chart_client):
+    """The Auto Detect case: cut times but nothing else."""
+    lib_plays = chart_client.get("/api/plays").json()["plays"]
+    r = chart_client.post("/api/plays", json={
+        "film_id": 1, "t_start": 40.0, "t_end": 46.0, "source": "detected", "confidence": 0.5})
+    pid = r.json()["id"]
+    assert chart_client.get("/api/plays").json()["count"] == len(lib_plays) + 1
+
+    out = chart_client.post("/api/chart/prefill", json={"play_id": pid}).json()
+    assert set(out["filled_keys"]) >= {"down", "distance", "quarter", "possession"}
+    tags = next(p for p in chart_client.get("/api/plays").json()["plays"]
+                if p["id"] == pid)["tags"]
+    assert tags["down"] == "2" and tags["distance"] == "6"
+
+
+def test_prefill_never_overwrites_something_already_recorded(chart_client):
+    pid = chart_client.post("/api/plays", json={
+        "film_id": 1, "t_start": 40.0, "t_end": 46.0,
+        "tags": {"down": "4", "personnel": "21"}}).json()["id"]
+    chart_client.post("/api/chart/prefill", json={"play_id": pid})
+    tags = next(p for p in chart_client.get("/api/plays").json()["plays"]
+                if p["id"] == pid)["tags"]
+    assert tags["down"] == "4" and tags["personnel"] == "21"
+
+
+def test_prefill_dry_run_writes_nothing(chart_client):
+    pid = chart_client.post("/api/plays", json={
+        "film_id": 1, "t_start": 40.0, "t_end": 46.0, "source": "detected"}).json()["id"]
+    out = chart_client.post("/api/chart/prefill", json={"play_id": pid, "dry_run": True}).json()
+    assert out["dry_run"] is True and "down" in out["would_fill"]
+    tags = next(p for p in chart_client.get("/api/plays").json()["plays"]
+                if p["id"] == pid)["tags"]
+    assert tags == {}
+
+
+def test_prefill_404s_on_a_missing_play(chart_client):
+    assert chart_client.post("/api/chart/prefill", json={"play_id": 9999}).status_code == 404

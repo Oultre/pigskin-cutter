@@ -74,6 +74,18 @@ export const exportScout = (body) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }).then(j)
+export const chartPlay = (body) =>
+  fetch('/api/chart/play', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(j)
+export const chartPrefill = (body) =>
+  fetch('/api/chart/prefill', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(j)
 export const takeSnapshot = (body) =>
   fetch('/api/snapshot', {
     method: 'POST',

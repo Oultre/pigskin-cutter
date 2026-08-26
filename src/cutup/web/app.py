@@ -33,6 +33,7 @@ from .. import (
     presets as presets_mod,
     render as render_mod,
     scout as scout_mod,
+    scoutlog as scoutlog_mod,
     sizes as sizes_mod,
 )
 from ..ingest import pbp as pbp_mod
@@ -139,6 +140,19 @@ class MatchPlaysRequest(BaseModel):
     offset: int = 0
     skip_special: bool = False
     dry_run: bool = True
+
+
+class ChartPlay(BaseModel):
+    film_id: int
+    t_start: float
+    t_end: Optional[float] = None
+    tags: dict[str, str] = {}         # what the coach actually entered
+    snapshot: bool = True             # grab the frame too
+
+
+class ChartPrefill(BaseModel):
+    play_id: int
+    dry_run: bool = False
 
 
 class SnapshotRequest(BaseModel):
@@ -1133,6 +1147,106 @@ def create_app(library_root: Path) -> FastAPI:
         if folder not in target.parents or not target.is_file():
             raise HTTPException(status_code=404, detail="No such snapshot.")
         return FileResponse(target, media_type="image/jpeg")
+
+    # -- charting ----------------------------------------------------------
+
+    def _previous_chart_row(conn, film_id: int, before_play_no=None, before_t=None):
+        """Tags of the charted play just before this point in the film."""
+        sql = ("SELECT id FROM plays WHERE film_id = ? AND t_start IS NOT NULL")
+        params: list = [film_id]
+        if before_play_no is not None:
+            sql += " AND play_no < ?"
+            params.append(before_play_no)
+        elif before_t is not None:
+            sql += " AND t_start < ?"
+            params.append(before_t)
+        sql += " ORDER BY t_start DESC LIMIT 1"
+        row = conn.execute(sql, params).fetchone()
+        return _tags(conn, row["id"]) if row else {}
+
+    def _write_inferred(conn, play_id: int, tags: dict) -> None:
+        """Store worked-out values as inference, never as observed fact.
+
+        They land as `derived` at reduced confidence so the grid shows them as
+        guesses and `--confirmed-only` can exclude them; the ordinary edit path
+        promotes them to `tagged` the moment a coach touches one. Existing tags
+        are never overwritten — a real value always beats a guess.
+        """
+        for key, value in tags.items():
+            conn.execute(
+                "INSERT INTO tags (play_id, key, value, source, confidence) "
+                "VALUES (?,?,?,?,?) ON CONFLICT(play_id, key) DO NOTHING",
+                (play_id, key, str(value), scoutlog_mod.DERIVED_SOURCE,
+                 scoutlog_mod.DERIVED_CONFIDENCE))
+
+    @app.post("/api/chart/play")
+    def chart_play(body: ChartPlay, lib: Library = Depends(get_library)):
+        """Chart a play: create it, carry the context forward, grab the frame.
+
+        The one-keypress path. Down and distance follow from the previous play
+        where the arithmetic is knowable, so a coach confirms rather than types.
+        """
+        row = lib.conn.execute("SELECT path FROM films WHERE id = ?", (body.film_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="No such film.")
+        if body.t_end is not None and body.t_end <= body.t_start:
+            raise CutupError(f"end ({body.t_end}) must be after start ({body.t_start}).")
+
+        prev = _previous_chart_row(lib.conn, body.film_id, before_t=body.t_start)
+        derived, defaults = scoutlog_mod.new_entry_tags(prev)
+
+        play_no = lib.conn.execute(
+            "SELECT COALESCE(MAX(play_no), 0) + 1 AS n FROM plays WHERE film_id = ?",
+            (body.film_id,)).fetchone()["n"]
+        # What the coach actually entered is theirs; everything else is inference.
+        typed = {k: v for k, v in (body.tags or {}).items() if v not in (None, "")}
+        pid = db.insert_play(lib.conn, body.film_id, play_no, body.t_start, body.t_end,
+                             "tagged", 1.0, typed)
+        _write_inferred(lib.conn, pid, {**derived, **defaults})
+        lib.conn.commit()
+
+        shot = None
+        if body.snapshot:
+            film = resolve_film_path(lib.root, row["path"])
+            name = frames_mod.snapshot_name(body.film_id, body.t_start)
+            out = lib.root / "snapshots" / name
+            ffmpeg = ffmpeg_mod.resolve_ffmpeg(lib.config)
+            if out.exists() or frames_mod.grab_frame(ffmpeg, film, body.t_start, out):
+                lib.conn.execute(
+                    "INSERT INTO tags (play_id, key, value, source, confidence) "
+                    "VALUES (?, 'snapshot', ?, 'tagged', 1.0) "
+                    "ON CONFLICT(play_id, key) DO UPDATE SET value = excluded.value",
+                    (pid, name))
+                lib.conn.commit()
+                shot = {"name": name, "url": "/api/snapshot/" + name}
+
+        created = lib.conn.execute(
+            "SELECT plays.*, films.label AS film_label FROM plays "
+            "JOIN films ON films.id = plays.film_id WHERE plays.id = ?", (pid,)).fetchone()
+        return {"play": _serialize_play(lib.conn, created), "snapshot": shot,
+                "filled": scoutlog_mod.describe(derived, defaults)}
+
+    @app.post("/api/chart/prefill")
+    def chart_prefill(body: ChartPrefill, lib: Library = Depends(get_library)):
+        """Fill a play that already exists — a scene-detected cut, say — from the
+        play before it. Only blanks are filled; nothing recorded is overwritten."""
+        row = lib.conn.execute("SELECT film_id, play_no FROM plays WHERE id = ?",
+                               (body.play_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="No such play.")
+        prev = _previous_chart_row(lib.conn, row["film_id"], before_play_no=row["play_no"])
+        derived, defaults = scoutlog_mod.new_entry_tags(prev)
+        proposed = {**derived, **defaults}
+        have = _tags(lib.conn, body.play_id)
+        new = {k: v for k, v in proposed.items() if k not in have}
+
+        if body.dry_run:
+            return {"dry_run": True, "would_fill": new,
+                    "filled": scoutlog_mod.describe(derived, defaults)}
+        _write_inferred(lib.conn, body.play_id, new)
+        lib.conn.commit()
+        return {"dry_run": False, "filled_keys": sorted(new),
+                "filled": scoutlog_mod.describe(derived, defaults)}
 
     # -- scouting ----------------------------------------------------------
 

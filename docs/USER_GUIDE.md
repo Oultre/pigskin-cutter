@@ -1,10 +1,10 @@
-# Pigskin Cutter — Coach's Guide
+# Pigskin Cutter — Coaches Guide
 
 A friendly walkthrough for getting clips out of your game film. No computer
 background needed. You can't break anything by clicking around, so explore freely.
 
 > The same guide is built into the app — from the home screen, click
-> **Coach's guide** at the bottom.
+> **Coaches Guide** at the bottom.
 
 ---
 
@@ -31,7 +31,7 @@ always brings you back home.
 - **Film Library** — add a game and see what's loaded.
 - **Scout Room** — your plays as a sheet, and run/pass tendencies.
 
-Underneath those, two more links: **Tag a game by hand** and **Coach's guide**.
+Underneath those, two more links: **Chart A Game** and **Coaches Guide**.
 
 Up in the top corner are a **light/dark switch** and a **gear** for Settings.
 
@@ -156,10 +156,10 @@ more precisely.
 
 The plays come in without cut times — run **Auto Detect** to line them up on the video.
 
-## 7. Tagging a game yourself, and using a controller
+## 7. Charting A Game By Hand, and using a controller
 
 No breakdown or play-by-play for a game? Watch it once and mark the plays. From the home
-screen click **Tag a game by hand** and pick the film.
+screen click **Chart A Game** and pick the film.
 
 | Keyboard | Does |
 |---|---|
@@ -177,7 +177,7 @@ Fill in distance / formation / etc. as you go — they save with the play.
 
 ### Game controller
 
-An **Xbox** or **PlayStation 5** controller works in two places: **Tag a game by hand**
+An **Xbox** or **PlayStation 5** controller works in two places: **Chart A Game**
 and the **watch and trim** panel in Clip Cutter. Plug it in (USB or Bluetooth) and
 **press any button** — the app can't see a controller until you do, which is why it says
 "press a button to connect" until then. Once it wakes up, a **button guide appears on
@@ -244,7 +244,7 @@ Use the film box at the top to look at one game or all of them at once.
 
 ### Snapshots while you tag
 
-In **Tag a game by hand**, press `C` (or **RT** / **R2** on a controller, or the
+In **Chart A Game**, press `C` (or **RT** / **R2** on a controller, or the
 **Snapshot** button) to grab the frame on screen — a full-size still, saved into a
 **snapshots** folder in your library. If you've just saved a play, the snapshot is pinned
 to it, so a formation picture rides along with that play's row in the scout sheet.

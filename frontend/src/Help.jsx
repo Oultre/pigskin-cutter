@@ -8,7 +8,7 @@ function Kbd({ children }) { return <span className="kbd">{children}</span> }
 export default function Help() {
   return (
     <div className="help">
-      <h1>Pigskin Cutter — Coach&rsquo;s guide</h1>
+      <h1>Pigskin Cutter — Coaches Guide</h1>
       <p className="lead">
         This turns your game film into short clips of just the plays you care about — third
         and longs, red zone, a certain formation, whatever you want — so you&rsquo;re not scrubbing
@@ -126,9 +126,9 @@ export default function Help() {
       </section>
 
       <section>
-        <h2>Tagging a game yourself (Tag a game by hand)</h2>
+        <h2>Charting A Game By Hand</h2>
         <p>No breakdown or play-by-play for a game? Watch it once and mark the plays. From the home
-          screen click <b>Tag a game by hand</b>, pick the film, and use these while it plays. Prefer a
+          screen click <b>Chart A Game</b>, pick the film, and use these while it plays. Prefer a
           game controller? See <b>Using a game controller</b> below.</p>
         <div className="keys">
           <div><Kbd>Space</Kbd> play / pause</div>
@@ -160,7 +160,7 @@ export default function Help() {
 
       <section>
         <h2>Snapshots while you tag</h2>
-        <p>In <b>Tag a game by hand</b>, press <Kbd>C</Kbd> (or <b>RT</b> / <b>R2</b> on a controller,
+        <p>In <b>Chart A Game</b>, press <Kbd>C</Kbd> (or <b>RT</b> / <b>R2</b> on a controller,
           or the <b>Snapshot</b> button) to grab the frame on screen — a full-size still, saved into
           a <b>snapshots</b> folder in your library. If you&rsquo;ve just saved a play, the snapshot is
           pinned to it, so a formation picture rides along with that play&rsquo;s entry in the scout sheet.</p>
@@ -168,13 +168,13 @@ export default function Help() {
 
       <section>
         <h2>Using a game controller</h2>
-        <p>An <b>Xbox</b> or <b>PlayStation 5</b> controller works in two places — <b>Tag a game by hand</b>
+        <p>An <b>Xbox</b> or <b>PlayStation 5</b> controller works in two places — <b>Chart A Game</b>
           and the <b>watch and trim</b> panel in Clip Cutter. Plug it in (USB or Bluetooth) and
           <b> press any button</b> — the app can&rsquo;t see a controller until you do, which is why it says
           &ldquo;press a button to connect&rdquo; until then. Once it wakes up, a <b>button guide appears on screen</b>
           with the right labels for your controller — ✕ ○ ▢ △ for a PlayStation pad, A B X Y for an Xbox one.
           No controller connected, no guide.</p>
-        <p>In <b>Tag a game by hand</b> (Xbox labels; PlayStation in parentheses):</p>
+        <p>In <b>Chart A Game</b> (Xbox labels; PlayStation in parentheses):</p>
         <div className="keys">
           <div><Kbd>A</Kbd> (<Kbd>✕</Kbd>) mark start &nbsp; <Kbd>B</Kbd> (<Kbd>○</Kbd>) mark end</div>
           <div><Kbd>X</Kbd> (<Kbd>▢</Kbd>) save and move on &nbsp; <Kbd>Y</Kbd> (<Kbd>△</Kbd>) clear</div>
