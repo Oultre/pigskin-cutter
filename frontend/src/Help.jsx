@@ -42,6 +42,10 @@ export default function Help() {
           <li>Click any play to <b>watch and trim</b> it on the right. If a clip starts a hair early
             or late, use the <b>start</b> / <b>end</b> nudge buttons, or <b>= here</b> to set the point to
             wherever the video is paused. Changes save as you go.</li>
+          <li><b>Edit details</b> in that same panel lets you fix the down, distance, formation and the
+            rest, or give the clip a <b>name</b> — a named clip exports under that name instead of a
+            number. <b>Fill from previous play</b> works the details out from the snap before it, which
+            is how you chart a game Auto Detect split into cuts but left blank.</li>
         </ul>
         <p className="tip">Each play remembers where it came from. A play a computer guessed shows an
           <b> OCR</b> or <b>CHECK</b> badge instead of <b>MATCHED</b> — tick <b>confirmed only</b> in the

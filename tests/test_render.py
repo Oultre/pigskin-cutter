@@ -118,3 +118,50 @@ def test_manifest_rows_shape():
     assert m["mode"] == "copy"
     assert m["output"] == "001.mp4"
     assert isinstance(m["argv"], list)
+
+
+# -- an explicit clip name ------------------------------------------------
+
+import pytest                                                 # noqa: E402
+from cutup.render import _render_filename, safe_filename      # noqa: E402
+
+
+def test_a_typed_name_beats_the_template():
+    """Renaming a clip must change the file without editing a template."""
+    out = _render_filename("{play_no:03d}.mp4", 7, "G1", {"name": "Trips Right TD"})
+    assert out == "Trips Right TD.mp4"
+
+
+def test_the_template_still_applies_when_no_name_is_set():
+    assert _render_filename("{play_no:03d}.mp4", 7, "G1", {}) == "007.mp4"
+
+
+def test_a_name_that_already_has_an_extension_is_left_alone():
+    assert _render_filename("{play_no:03d}.mp4", 7, "G1", {"name": "big-run.mov"}) == "big-run.mov"
+
+
+def test_a_blank_name_falls_back_to_the_template():
+    assert _render_filename("{play_no:03d}.mp4", 7, "G1", {"name": "   "}) == "007.mp4"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("3rd & 7 / deep", "3rd & 7 - deep"),
+    ("bad:name*here?", "bad-name-here-"),
+    ("..dots..", "dots"),
+    ("  spaced   out  ", "spaced out"),
+    ("", "clip"),
+    ("///", "clip"),
+])
+def test_names_are_made_safe_for_every_platform(raw, expected):
+    """A library travels between Windows, macOS and Linux, so Windows' stricter
+    rules win — a name that writes here must write there."""
+    assert safe_filename(raw) == expected
+
+
+def test_a_path_separator_cannot_escape_the_output_folder():
+    out = _render_filename("{play_no:03d}.mp4", 7, "G1", {"name": "../../etc/passwd"})
+    assert "/" not in out and "\\" not in out
+
+
+def test_very_long_names_are_truncated():
+    assert len(safe_filename("x" * 500)) == 120

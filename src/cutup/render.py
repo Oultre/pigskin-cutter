@@ -13,6 +13,7 @@ second code path that could drift from what the dry run showed.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -104,8 +105,32 @@ class _SafeDict(dict):
         return ""
 
 
+_UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def safe_filename(name: str) -> str:
+    """Make a coach-typed clip name safe to write on any of the three platforms.
+
+    Windows rejects a longer set of characters than macOS or Linux, and a
+    library travels between them (PLAN §3.5), so the strictest rules win.
+    """
+    cleaned = _UNSAFE_NAME.sub("-", name).strip().strip(".")
+    cleaned = re.sub(r"\s+", " ", cleaned)[:120]
+    # A name made only of separators ("///") is empty in every sense that matters.
+    if not any(c.isalnum() for c in cleaned):
+        return "clip"
+    return cleaned
+
+
 def _render_filename(template: str, play_no: int | None, film_label: str,
                      tags: dict[str, str]) -> str:
+    # A name the coach typed for this clip beats anything generated: renaming a
+    # clip should change what lands on disk without also editing a template.
+    explicit = (tags.get("name") or "").strip()
+    if explicit:
+        name = safe_filename(explicit)
+        return name if os.path.splitext(name)[1] else name + ".mp4"
+
     fields = _SafeDict(tags)
     fields["film"] = film_label
     # play_no may be used with an int format spec ({play_no:03d}); give it an int.

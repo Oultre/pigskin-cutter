@@ -71,6 +71,13 @@ Click any play in the grid to open it on the right.
   −0.5 / −0.1 / +0.1 / +0.5 buttons, or hit **= here** to snap the point to wherever
   the video is paused.
 - Changes save automatically.
+- **Edit details** opens the play's info — down, distance, hash, personnel, formation,
+  play type, result, gain — with one-click buttons for the common answers.
+- **Clip name** renames just that clip. A named clip exports under that name instead of
+  the numbered one, without you touching any template.
+- **Fill from previous play** works the details out from the snap before it. That's how
+  you chart a game Auto Detect split into cuts but left blank — walk the grid, hit it on
+  each play, and correct only what's unusual.
 
 You can also drive this panel with a game controller — see §7.
 

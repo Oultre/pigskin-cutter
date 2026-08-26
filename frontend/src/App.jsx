@@ -4,6 +4,7 @@ import {
   getPresets, savePreset, deletePreset, getSourceTypes, getLibraryFilms, registerFilm,
   deleteFilm, importFilm, importPbp, findSchedule, startAlign, startDetect, startVerify, getJob, getJobs, getExportSizes, startReel,
   getConfig, saveConfig, findNflGames, importNflPbp, matchPlays, getDiagnostics,
+  chartPrefill,
 } from './api.js'
 
 // Friendly names for the hardware encoders the engine probes for.
@@ -608,7 +609,95 @@ function Preview({ play, onChange }) {
         ) : (
           <div className="pad-hint">🎮 Have a controller? Press any button to enable gamepad trimming.</div>
         )}
-        <div className="tags">{Object.entries(play.tags).slice(0, 12).map(([k, val]) => <span className="tag" key={k}>{k} <b>{val}</b></span>)}</div>
+        <ChartPanel play={play} onChange={onChange} />
+      </div>
+    </div>
+  )
+}
+
+// Fill in (or fix up) a clip's details right where you're watching it. This is
+// the same charting the Chart A Game screen does, for a play that already
+// exists — a hand-made cut, or one Auto Detect found and left blank.
+const CHART_FIELDS = [
+  ['down', 'Down', ['1', '2', '3', '4']],
+  ['distance', 'Distance', null],
+  ['hash', 'Hash', ['L', 'M', 'R']],
+  ['personnel', 'Personnel', ['10', '11', '12', '21', '22']],
+  ['off_form', 'Formation', null],
+  ['play_type', 'Play type', ['run', 'pass', 'punt', 'field_goal', 'penalty']],
+  ['result', 'Result', ['complete', 'incomplete', 'rush', 'touchdown', 'interception', 'fumble']],
+  ['gain', 'Gain', null],
+]
+
+function ChartPanel({ play, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const [name, setName] = useState(play.tags.name || '')
+  useEffect(() => { setName(play.tags.name || ''); setNote('') }, [play.id])
+
+  const set = async (key, value) => {
+    setBusy(true)
+    try {
+      await patchPlay(play.id, { tags: { [key]: value } })
+      onChange && onChange({ ...play, tags: { ...play.tags, [key]: value } })
+    } catch (e) { setNote(e.message) } finally { setBusy(false) }
+  }
+  const fill = async () => {
+    setBusy(true); setNote('')
+    try {
+      const r = await chartPrefill({ play_id: play.id })
+      setNote(r.filled_keys && r.filled_keys.length
+        ? `Filled ${r.filled_keys.join(', ')} — ${r.filled}`
+        : 'Nothing to fill: this play already has its details.')
+      onChange && onChange({ ...play, tags: { ...play.tags, ...(r.values || {}) } })
+    } catch (e) { setNote(e.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="chart-panel">
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <button className="btn sm" onClick={() => setOpen((o) => !o)}>
+          {open ? 'Hide details' : 'Edit details'}
+        </button>
+        <button className="btn sm" onClick={fill} disabled={busy}>Fill from previous play</button>
+        {busy && <span className="hint2">saving…</span>}
+      </div>
+      {note && <div className="hint2" style={{ marginTop: 6 }}>{note}</div>}
+
+      {open && (
+        <div className="chart-fields">
+          <label className="fld">Clip name</label>
+          <input className="inp" value={name} placeholder="e.g. 3rd &amp; 7 trips right"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name !== (play.tags.name || '') && set('name', name)}
+            onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+          <div className="hint2">Named clips export under this name instead of the numbered one.</div>
+
+          {CHART_FIELDS.map(([key, label, choices]) => (
+            <div className="chart-row" key={key}>
+              <span className="chart-label">{label}</span>
+              {choices ? (
+                <span className="chart-choices">
+                  {choices.map((c) => (
+                    <button key={c} className={'btn sm' + (play.tags[key] === c ? ' primary' : '')}
+                      onClick={() => set(key, play.tags[key] === c ? '' : c)}>{c}</button>
+                  ))}
+                </span>
+              ) : (
+                <input className="inp sm" defaultValue={play.tags[key] || ''}
+                  onBlur={(e) => e.target.value !== (play.tags[key] || '') && set(key, e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="tags">
+        {Object.entries(play.tags).slice(0, 12).map(([k, val]) => (
+          <span className="tag" key={k}>{k} <b>{val}</b></span>
+        ))}
       </div>
     </div>
   )

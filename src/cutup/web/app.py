@@ -1245,7 +1245,9 @@ def create_app(library_root: Path) -> FastAPI:
                     "filled": scoutlog_mod.describe(derived, defaults)}
         _write_inferred(lib.conn, body.play_id, new)
         lib.conn.commit()
-        return {"dry_run": False, "filled_keys": sorted(new),
+        # Hand the values back, not just their names, so a caller can update in
+        # place instead of re-reading the whole play list.
+        return {"dry_run": False, "filled_keys": sorted(new), "values": new,
                 "filled": scoutlog_mod.describe(derived, defaults)}
 
     # -- scouting ----------------------------------------------------------
