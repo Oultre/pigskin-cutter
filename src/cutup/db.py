@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DB_FILENAME = "library.sqlite"
 
@@ -109,6 +109,44 @@ def initialize(db_path: Path) -> sqlite3.Connection:
 
 def schema_version(conn: sqlite3.Connection) -> int:
     return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def migrate(conn: sqlite3.Connection) -> list[str]:
+    """Bring an older library up to the current schema. Returns what was done.
+
+    Runs on open, so a library carried in from another machine (or an earlier
+    release) fixes itself rather than failing in a way a coach can't diagnose.
+    Each step is written to be safe to run twice.
+    """
+    done: list[str] = []
+    version = schema_version(conn)
+
+    # v2: one name for the offensive formation.
+    #
+    # The play-by-play importers wrote `formation` while the charting screens
+    # wrote `off_form`, so the two halves of the same field never met and the
+    # formation tendency read an empty set no matter how much film was charted.
+    # `off_form` wins because the sibling charting app (Fat Al) uses it.
+    if version < 2:
+        rows = conn.execute(
+            "SELECT COUNT(*) AS n FROM tags t WHERE t.key = 'formation' "
+            "AND NOT EXISTS (SELECT 1 FROM tags o WHERE o.play_id = t.play_id "
+            "AND o.key = 'off_form')").fetchone()["n"]
+        if rows:
+            # Only where the play has no off_form already: (play_id, key) is the
+            # primary key, so a blind rename would collide on a play carrying both.
+            conn.execute(
+                "UPDATE tags SET key = 'off_form' WHERE key = 'formation' "
+                "AND NOT EXISTS (SELECT 1 FROM tags o WHERE o.play_id = tags.play_id "
+                "AND o.key = 'off_form')")
+            done.append(f"renamed {rows} formation tag(s) to off_form")
+        # A play holding both keeps the charted value and drops the imported one.
+        dupes = conn.execute("DELETE FROM tags WHERE key = 'formation'").rowcount
+        if dupes:
+            done.append(f"dropped {dupes} duplicate formation tag(s)")
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+    return done
 
 
 def insert_play(conn: sqlite3.Connection, film_id: int, play_no, t_start,

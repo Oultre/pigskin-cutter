@@ -19,7 +19,7 @@ def test_parse_play_line():
     assert tags["down"] == "3" and tags["distance"] == "5"
     assert tags["yard_side"] == "CSM" and tags["yard_line"] == "30"
     assert tags["play_type"] == "pass" and tags["result"] == "incomplete"
-    assert tags["formation"] == "No Huddle-Shotgun"
+    assert tags["off_form"] == "No Huddle-Shotgun"
     assert tags["player"] == "Capra,Joseph"
 
 

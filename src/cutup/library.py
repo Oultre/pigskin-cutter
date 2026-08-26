@@ -138,6 +138,7 @@ class Library:
         self.root = Path(root).resolve()
         self.config = Config.load(self.root)
         self.conn = db.connect(self.db_path)
+        db.migrate(self.conn)      # older libraries fix themselves on open
 
     @property
     def db_path(self) -> Path:

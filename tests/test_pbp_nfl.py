@@ -65,7 +65,7 @@ def test_incomplete_pass_and_formation():
     t = pbp_nfl._tags_for(_row(down="2", ydstogo="9", play_type="pass", shotgun="1",
                                no_huddle="1", desc="(12:00) (Shotgun) pass incomplete deep left"))
     assert t["result"] == "incomplete"
-    assert t["formation"] == "Shotgun No Huddle"
+    assert t["off_form"] == "Shotgun No Huddle"
 
 
 def test_play_type_vocabulary_matches_the_college_importer():

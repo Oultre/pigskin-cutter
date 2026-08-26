@@ -196,7 +196,7 @@ def _tags_for(row: dict) -> dict:
     # Shotgun / no-huddle are the only formation signals in the public feed.
     form = [n for n, k in (("Shotgun", "shotgun"), ("No Huddle", "no_huddle")) if _truthy(row.get(k))]
     if form:
-        tags["formation"] = " ".join(form)
+        tags["off_form"] = " ".join(form)
 
     if desc:
         tags["pbp_text"] = desc[:300]

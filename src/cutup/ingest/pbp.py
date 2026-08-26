@@ -240,7 +240,7 @@ def parse_play(spot: str, desc: str) -> dict:
     if pm:
         pre = desc[:pm.start()].strip()
         if pre and len(pre) <= 40:
-            tags["formation"] = pre
+            tags["off_form"] = pre
         tags["player"] = pm.group(0)
 
     pt = _play_type(desc)
