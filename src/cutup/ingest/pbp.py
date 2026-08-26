@@ -225,6 +225,37 @@ def _gain(desc: str) -> int | None:
     return None
 
 
+def looks_like_formation(text: str) -> bool:
+    """True if the text before the first player is really a formation prefix.
+
+    The formation is read as "whatever precedes the first Last,First token",
+    which holds for a normal snap — ``No Huddle-Shotgun Frye,Jalen rush …``. It
+    breaks on rows where the player is named *inside brackets* partway through a
+    sentence, most visibly penalties:
+
+        PENALTY Mines False Start (Heckman,Zach) 5 yards … NO PLAY.
+
+    There the prefix is the penalty text, and storing it as a formation puts
+    ``"PENALTY Mines False Start ("`` into the tendency breakdown. A penalty is a
+    dead ball anyway, so it has no formation to record. Being strict here is the
+    right trade: a missing formation is a blank a coach can fill, while a wrong
+    one quietly skews the numbers they game-plan from.
+    """
+    text = (text or "").strip()
+    if not text or len(text) > 40:
+        return False
+    # An open bracket means the player was quoted mid-sentence, not lined up.
+    if "(" in text or ")" in text:
+        return False
+    lowered = text.lower()
+    if lowered.startswith("penalty") or "penalty" in lowered:
+        return False
+    if "no play" in lowered or text.endswith((",", ".", ";", ":")):
+        return False
+    # A formation is a label, not prose: a handful of words at most.
+    return len(text.split()) <= 5
+
+
 def parse_play(spot: str, desc: str) -> dict:
     """Parse a play's spot cell (``1st and 10 at CSM25``) and description into tags."""
     tags: dict[str, str] = {}
@@ -239,7 +270,7 @@ def parse_play(spot: str, desc: str) -> dict:
     pm = _PLAYER_RE.search(desc)
     if pm:
         pre = desc[:pm.start()].strip()
-        if pre and len(pre) <= 40:
+        if looks_like_formation(pre):
             tags["off_form"] = pre
         tags["player"] = pm.group(0)
 

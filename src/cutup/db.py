@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 DB_FILENAME = "library.sqlite"
 
@@ -145,6 +145,25 @@ def migrate(conn: sqlite3.Connection) -> list[str]:
         if dupes:
             done.append(f"dropped {dupes} duplicate formation tag(s)")
         conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+
+    # v3: drop formations the play-by-play parser never should have written.
+    #
+    # It read the formation as the text before the first player name, which is
+    # wrong when the player is bracketed mid-sentence — a penalty row yielded
+    # "PENALTY Mines False Start (" and it showed up as a formation in the
+    # tendency breakdown. Only importer-written values are touched; anything a
+    # coach charted by hand is left exactly as they entered it.
+    if version < 3:
+        from .ingest.pbp import looks_like_formation
+
+        bad = [r["rowid"] for r in conn.execute(
+            "SELECT rowid, value FROM tags WHERE key = 'off_form' AND source = 'pbp'")
+            if not looks_like_formation(r["value"] or "")]
+        if bad:
+            conn.executemany("DELETE FROM tags WHERE rowid = ?", [(r,) for r in bad])
+            done.append(f"removed {len(bad)} mis-parsed formation tag(s)")
+        conn.execute("PRAGMA user_version = 3")
         conn.commit()
     return done
 

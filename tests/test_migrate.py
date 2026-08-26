@@ -3,6 +3,8 @@ collision and idempotency cases matter more than the happy path."""
 
 import sqlite3
 
+import pytest
+
 from cutup import db
 
 
@@ -59,7 +61,7 @@ def test_other_tags_are_untouched():
 def test_the_version_is_stamped_so_it_runs_once():
     conn = _old_library([{"formation": "Shotgun"}])
     assert db.migrate(conn)                      # did work
-    assert db.schema_version(conn) == 2
+    assert db.schema_version(conn) == db.SCHEMA_VERSION
     assert db.migrate(conn) == []                # second run is a no-op
 
 
@@ -72,10 +74,73 @@ def test_running_twice_does_not_corrupt_anything():
 def test_a_library_with_nothing_to_fix_still_stamps_the_version():
     conn = _old_library([{"down": "1"}])
     assert db.migrate(conn) == []
-    assert db.schema_version(conn) == 2
+    assert db.schema_version(conn) == db.SCHEMA_VERSION
 
 
 def test_a_new_library_is_created_at_the_current_version(tmp_path):
     conn = db.initialize(tmp_path / "new.sqlite")
     assert db.schema_version(conn) == db.SCHEMA_VERSION
     assert db.migrate(conn) == []                # nothing to do on a fresh one
+
+
+# -- v3: mis-parsed formations --------------------------------------------
+
+from cutup.ingest.pbp import looks_like_formation      # noqa: E402
+
+
+@pytest.mark.parametrize("text", ["No Huddle-Shotgun", "No Huddle", "Shotgun",
+                                  "Trips Right", "I-Form Offset"])
+def test_real_formations_are_accepted(text):
+    assert looks_like_formation(text)
+
+
+@pytest.mark.parametrize("text", [
+    "PENALTY Mines False Start (",
+    "PENALTY SDM Offside (",
+    "PENALTY Mines Personal Foul (",
+    "",
+    "   ",
+    "Shotgun, and then a long sentence that keeps going about the play",
+    "some prose ending in a comma,",
+])
+def test_junk_is_rejected(text):
+    assert not looks_like_formation(text)
+
+
+def test_a_penalty_row_records_no_formation():
+    """The player is bracketed mid-sentence, so the prefix is not a formation."""
+    from cutup.ingest import pbp
+    tags = pbp.parse_play(
+        "1st and 10 at CSM25",
+        "PENALTY Mines False Start (Heckman,Zach) 5 yards from Mines29 to Mines24. NO PLAY.")
+    assert "off_form" not in tags
+    assert tags["player"] == "Heckman,Zach"        # the player is still read
+
+
+def test_a_normal_snap_still_records_its_formation():
+    from cutup.ingest import pbp
+    tags = pbp.parse_play(
+        "1st and 10 at CSM25",
+        "No Huddle-Shotgun Frye,Jalen rush middle for 2 yards gain to the SDM27.")
+    assert tags["off_form"] == "No Huddle-Shotgun"
+
+
+def test_migration_removes_imported_junk_but_keeps_charted_values():
+    conn = _old_library([])
+    conn.execute("PRAGMA user_version = 2")
+    for pid, (val, src) in enumerate([
+        ("No Huddle-Shotgun", "pbp"),        # good import  -> kept
+        ("PENALTY Mines False Start (", "pbp"),   # junk import -> removed
+        ("PENALTY (whatever", "tagged"),     # a coach typed it -> kept, not ours to judge
+    ], start=1):
+        conn.execute("INSERT INTO plays (id, film_id, play_no, source, confidence) "
+                     "VALUES (?,1,?,?,1.0)", (pid, pid, src))
+        conn.execute("INSERT INTO tags (play_id, key, value, source, confidence) "
+                     "VALUES (?,'off_form',?,?,1.0)", (pid, val, src))
+    conn.commit()
+
+    notes = db.migrate(conn)
+    left = {r["value"] for r in conn.execute("SELECT value FROM tags WHERE key='off_form'")}
+    assert left == {"No Huddle-Shotgun", "PENALTY (whatever"}
+    assert any("removed 1" in n for n in notes)
+    assert db.schema_version(conn) == db.SCHEMA_VERSION
