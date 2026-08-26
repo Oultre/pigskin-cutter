@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pigskin-cutter"
-version = "0.5.0"
+version = "0.6.0"
 description = "Pigskin Cutter: local-only football film cut-up tool: index film, filter plays, export clips."
 readme = "README.md"
 requires-python = ">=3.11"
