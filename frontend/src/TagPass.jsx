@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { streamUrl, chartPlay, deletePlay, getConfig } from './api.js'
 import { PAD_LABELS, applyScrub, padKind, scrubRate, useGamepad } from './gamepad.js'
+import { NUMERIC, Suggest, choicesFor, isClosed, useVocab } from './vocab.jsx'
 
 function fmt(t) {
   if (t === null || t === undefined) return '—'
@@ -14,6 +15,7 @@ function fmt(t) {
 const FIELD_KEYS = ['down', 'distance', 'hash', 'personnel', 'off_form', 'play_type']
 
 export default function TagPass({ films, onTagged }) {
+  const vocab = useVocab()
   const [filmId, setFilmId] = useState(films[0]?.id ? String(films[0].id) : '')
   const [markIn, setMarkIn] = useState(null)
   const [markOut, setMarkOut] = useState(null)
@@ -192,7 +194,22 @@ export default function TagPass({ films, onTagged }) {
           {tagFields.filter((f) => f !== 'down' && f !== 'hash').map((f) => (
             <div className="frow" key={f}>
               <label>{f.replace(/_/g, ' ')}</label>
-              <input value={fields[f] || ''} onChange={(e) => setField(f, e.target.value)} />
+              {isClosed(f, vocab) ? (
+                // Buttons, not a text box: tendencies only count a snap as run or
+                // pass on an exact match, so a typed "rush" would vanish from them.
+                <div className="downs wrap">
+                  {choicesFor(f, vocab).map((c) => (
+                    <button key={c} className={fields[f] === c ? 'sel' : ''}
+                      onClick={() => setField(f, fields[f] === c ? '' : c)}>{c}</button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <input value={fields[f] || ''} list={NUMERIC.has(f) ? undefined : 'vocab-' + f}
+                    onChange={(e) => setField(f, e.target.value)} />
+                  {!NUMERIC.has(f) && <Suggest field={f} vocab={vocab} />}
+                </>
+              )}
             </div>
           ))}
         </div>

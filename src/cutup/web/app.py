@@ -35,6 +35,7 @@ from .. import (
     scout as scout_mod,
     scoutlog as scoutlog_mod,
     sizes as sizes_mod,
+    vocab as vocab_mod,
 )
 from ..ingest import pbp as pbp_mod
 from ..errors import CutupError
@@ -1147,6 +1148,17 @@ def create_app(library_root: Path) -> FastAPI:
         if folder not in target.parents or not target.is_file():
             raise HTTPException(status_code=404, detail="No such snapshot.")
         return FileResponse(target, media_type="image/jpeg")
+
+    @app.get("/api/vocab")
+    def vocab(key: Optional[str] = None, lib: Library = Depends(get_library)):
+        """Suggested values for a charting field — this library's own words first.
+
+        Without a key, returns every field at once so a screen can load them in
+        a single request instead of one per box.
+        """
+        if key:
+            return vocab_mod.suggestions(lib.conn, key)
+        return {k: vocab_mod.suggestions(lib.conn, k) for k in vocab_mod.FIELDS}
 
     # -- charting ----------------------------------------------------------
 

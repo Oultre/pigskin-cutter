@@ -74,6 +74,8 @@ export const exportScout = (body) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }).then(j)
+export const getVocab = (key) =>
+  fetch('/api/vocab' + (key ? '?key=' + encodeURIComponent(key) : '')).then(j)
 export const chartPlay = (body) =>
   fetch('/api/chart/play', {
     method: 'POST',

@@ -17,6 +17,7 @@ const ENCODER_NAMES = {
   h264_vaapi: 'Linux (VAAPI)',
 }
 import { PAD_LABELS, applyScrub, padKind, scrubRate, useGamepad } from './gamepad.js'
+import { CHART_FIELDS, NUMERIC, Suggest, choicesFor, isClosed, useVocab } from './vocab.jsx'
 
 // Native folder picker (desktop app only); returns a path or null.
 const hasFolderPicker = () => typeof window !== 'undefined' && window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder
@@ -618,18 +619,9 @@ function Preview({ play, onChange }) {
 // Fill in (or fix up) a clip's details right where you're watching it. This is
 // the same charting the Chart a Game screen does, for a play that already
 // exists — a hand-made cut, or one Auto Detect found and left blank.
-const CHART_FIELDS = [
-  ['down', 'Down', ['1', '2', '3', '4']],
-  ['distance', 'Distance', null],
-  ['hash', 'Hash', ['L', 'M', 'R']],
-  ['personnel', 'Personnel', ['10', '11', '12', '21', '22']],
-  ['off_form', 'Formation', null],
-  ['play_type', 'Play type', ['run', 'pass', 'punt', 'field_goal', 'penalty']],
-  ['result', 'Result', ['complete', 'incomplete', 'rush', 'touchdown', 'interception', 'fumble']],
-  ['gain', 'Gain', null],
-]
 
 function ChartPanel({ play, onChange }) {
+  const vocab = useVocab()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -674,20 +666,24 @@ function ChartPanel({ play, onChange }) {
             onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
           <div className="hint2">Named clips export under this name instead of the numbered one.</div>
 
-          {CHART_FIELDS.map(([key, label, choices]) => (
+          {CHART_FIELDS.map(([key, label]) => (
             <div className="chart-row" key={key}>
               <span className="chart-label">{label}</span>
-              {choices ? (
+              {isClosed(key, vocab) ? (
                 <span className="chart-choices">
-                  {choices.map((c) => (
+                  {choicesFor(key, vocab).map((c) => (
                     <button key={c} className={'btn sm' + (play.tags[key] === c ? ' primary' : '')}
                       onClick={() => set(key, play.tags[key] === c ? '' : c)}>{c}</button>
                   ))}
                 </span>
               ) : (
-                <input className="inp sm" defaultValue={play.tags[key] || ''}
-                  onBlur={(e) => e.target.value !== (play.tags[key] || '') && set(key, e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+                <>
+                  <input className="inp sm" defaultValue={play.tags[key] || ''}
+                    list={NUMERIC.has(key) ? undefined : 'vocab-' + key}
+                    onBlur={(e) => e.target.value !== (play.tags[key] || '') && set(key, e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+                  {!NUMERIC.has(key) && <Suggest field={key} vocab={vocab} />}
+                </>
               )}
             </div>
           ))}
