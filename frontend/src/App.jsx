@@ -143,7 +143,7 @@ export default function App() {
         <span className="spacer" />
         {view !== 'home' && (
           <select className="film-sel" value={filmId} onChange={(e) => setFilmId(e.target.value)}>
-            <option value="">All films</option>
+            <option value="">All Films</option>
             {films.map((f) => <option key={f.id} value={f.id}>{f.label || f.path}</option>)}
           </select>
         )}
@@ -250,7 +250,7 @@ function Settings({ nav, flash, setError, theme, flipTheme }) {
     <div className="screen">
       <div className="scr-bar"><span className="back" onClick={() => nav('home')}>‹ Home</span><h2>Settings</h2></div>
       <div className="form-card">
-        <h4 style={{ margin: '0 0 4px' }}>Where things are saved</h4>
+        <h4 style={{ margin: '0 0 4px' }}>Where Things Are Saved</h4>
         <p className="hint3">Set these once and they fill in automatically. You can still pick a different folder at export time.</p>
         <FolderField label="Default folder for clips" value={clips} onChange={setClips}
           placeholder="e.g. C:\Coaching\Cutups" hint="Where “Cut clips” saves by default. Leave blank to type it each time." />
@@ -260,7 +260,7 @@ function Settings({ nav, flash, setError, theme, flipTheme }) {
         {!hasFolderPicker() && <div className="hint2" style={{ marginTop: 8 }}>Tip: in the desktop app a “Browse…” button lets you pick folders without typing.</div>}
       </div>
       <div className="form-card">
-        <h4 style={{ margin: '0 0 4px' }}>Your film library</h4>
+        <h4 style={{ margin: '0 0 4px' }}>Your Film Library</h4>
         <p className="hint3">Your games and index live here. Films you add are copied inside this folder so everything stays together.</p>
         <div className="row" style={{ gap: 8 }}>
           <input className="inp" value={library || ''} readOnly style={{ flex: 1, opacity: 0.85 }} />
@@ -318,7 +318,7 @@ function Home({ nav }) {
     <div className="home">
       <div className="brand">
         <img src="/logo.png" alt="Pigskin Cutter" />
-        <div className="tag">Choose your workflow</div>
+        <div className="tag">Choose Your Workflow</div>
         <div className="sub">Everything runs on your computer. No accounts, no upload, no waiting.</div>
       </div>
       <div className="cards">
@@ -408,8 +408,8 @@ function PlaysScreen({ films, filmId, tagKeys, presets, sizes, refreshPresets, s
       </div>
 
       <div className="presets">
-        <span className="plabel">Suggested cuts</span>
-        <span className={'chip' + (activePreset === '' ? ' on' : '')} onClick={() => applyPreset(null)}>All plays</span>
+        <span className="plabel">Suggested Cuts</span>
+        <span className={'chip' + (activePreset === '' ? ' on' : '')} onClick={() => applyPreset(null)}>All Plays</span>
         {anyVerified && <span className={'chip' + (activePreset === '__verified' ? ' on' : '')} onClick={applyVerified} title="Only plays whose down & distance matched the video">✓ Verified only</span>}
         {presets.map((p) => (
           <span key={p.name} className={'chip' + (activePreset === p.name ? ' on' : '')} onClick={() => applyPreset(p)}>
@@ -424,11 +424,11 @@ function PlaysScreen({ films, filmId, tagKeys, presets, sizes, refreshPresets, s
             <div className="side-panel">
               <h3>Filter</h3>
               <FilterBuilder form={form} setForm={setForm} tagKeys={tagKeys} films={films} onApply={applyForm} />
-              <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={savePresetNow}>Save as preset</button>
+              <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={savePresetNow}>Save As Preset</button>
             </div>
           )}
           <div className="side-panel">
-            <h3>Export clips</h3>
+            <h3>Export Clips</h3>
             <ExportPanel filter={filterQuery} count={plays.length} sizes={sizes} flash={flash} setError={setError} />
           </div>
         </div>
@@ -456,9 +456,9 @@ function PlaysScreen({ films, filmId, tagKeys, presets, sizes, refreshPresets, s
             <div className="selbar">
               <span className="s"><b>{selected.size}</b> selected</span>
               <div className="right">
-                <button className="btn ghost sm" onClick={selectAll}>Select all</button>
+                <button className="btn ghost sm" onClick={selectAll}>Select All</button>
                 <button className="btn ghost sm" onClick={clearSel}>Clear</button>
-                <button className="btn primary" onClick={() => setReelOpen(true)}>Build reel from selection</button>
+                <button className="btn primary" onClick={() => setReelOpen(true)}>Build Reel from Selection</button>
               </div>
             </div>
           )}
@@ -546,7 +546,7 @@ function FilterBuilder({ form, setForm, tagKeys, films, onApply }) {
         <label className="chk"><input type="checkbox" checked={form.confirmedOnly}
           onChange={(e) => setForm((f) => ({ ...f, confirmedOnly: e.target.checked }))} /> confirmed only</label>
       </div>
-      <button className="btn primary" style={{ width: '100%' }} onClick={onApply}>Apply filter</button>
+      <button className="btn primary" style={{ width: '100%' }} onClick={onApply}>Apply Filter</button>
     </>
   )
 }
@@ -658,16 +658,16 @@ function ChartPanel({ play, onChange }) {
     <div className="chart-panel">
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <button className="btn sm" onClick={() => setOpen((o) => !o)}>
-          {open ? 'Hide details' : 'Edit details'}
+          {open ? 'Hide Details' : 'Edit Details'}
         </button>
-        <button className="btn sm" onClick={fill} disabled={busy}>Fill from previous play</button>
+        <button className="btn sm" onClick={fill} disabled={busy}>Fill from Previous Play</button>
         {busy && <span className="hint2">saving…</span>}
       </div>
       {note && <div className="hint2" style={{ marginTop: 6 }}>{note}</div>}
 
       {open && (
         <div className="chart-fields">
-          <label className="fld">Clip name</label>
+          <label className="fld">Clip Name</label>
           <input className="inp" value={name} placeholder="e.g. 3rd &amp; 7 trips right"
             onChange={(e) => setName(e.target.value)}
             onBlur={() => name !== (play.tags.name || '') && set('name', name)}
@@ -745,7 +745,7 @@ function ExportPanel({ filter, count, sizes, flash, setError }) {
       </div>
       {(logo || size !== 'source') && <div className="hint">Re-encodes each clip (slower than a plain cut).</div>}
       <div className="row" style={{ marginTop: 10 }}>
-        <button className="btn" disabled={busy || !out} onClick={() => run(true)}>Dry run</button>
+        <button className="btn" disabled={busy || !out} onClick={() => run(true)}>Dry Run</button>
         <button className="btn primary" disabled={busy || !out} onClick={() => run(false)}>Cut {count} clip{count !== 1 ? 's' : ''}</button>
       </div>
       {result && (
@@ -1017,7 +1017,7 @@ function AutoDetect({ films, filmId, onChanged, flash, nav }) {
           <select className="inp" style={{ flex: 1 }} value={film} disabled={running} onChange={(e) => setFilm(e.target.value)}>
             <option value="">select film…</option>{films.map((f) => <option key={f.id} value={f.id}>{f.label || f.path}</option>)}
           </select>
-          <button className="btn primary" disabled={!film || running} onClick={() => runJob(() => startAlign({ film_id: Number(film) }), setJob)}>{job && job.status === 'running' ? 'Scanning…' : 'Auto-align'}</button>
+          <button className="btn primary" disabled={!film || running} onClick={() => runJob(() => startAlign({ film_id: Number(film) }), setJob)}>{job && job.status === 'running' ? 'Scanning…' : 'Auto-Align'}</button>
         </div>
         {job && <div className={'job' + (job.status === 'failed' ? ' bad' : '')}>
           <b>{job.phase}</b> — {job.message}
@@ -1066,7 +1066,7 @@ function AutoDetect({ films, filmId, onChanged, flash, nav }) {
             no kicks/punts
           </label>
           <button className="btn" disabled={!film4 || running || matching} onClick={() => runMatch(true)}>Preview</button>
-          <button className="btn primary" disabled={!film4 || running || matching || !match} onClick={() => runMatch(false)}>Match them up</button>
+          <button className="btn primary" disabled={!film4 || running || matching || !match} onClick={() => runMatch(false)}>Match Them Up</button>
         </div>
         {match && <div className={'job' + (match.clean ? '' : ' bad')}>
           <b>{match.summary}</b>
@@ -1177,14 +1177,14 @@ function FilmLibrary({ films, onChanged, flash, nav }) {
     <div className="screen">
       <div className="scr-bar"><span className="back" onClick={() => nav('home')}>‹ Home</span><h2>Film Library <span className="count">· {films.length} film{films.length !== 1 ? 's' : ''}</span></h2></div>
       <div className="form-card">
-        <h4 style={{ margin: '0 0 10px' }}>Add a film</h4>
+        <h4 style={{ margin: '0 0 10px' }}>Add A Film</h4>
         <div className={'dropzone' + (hot ? ' hot' : '')} onDragOver={(e) => { e.preventDefault(); setHot(true) }}
           onDragLeave={() => setHot(false)} onDrop={onDrop} onClick={hasNative ? browse : undefined}>
           {I.up}
           <div>{hasNative ? 'Click to browse, or drag a film here' : 'Drag a film file here'}</div>
           <div className="hint2">A film from anywhere is copied into your library so everything stays together.</div>
         </div>
-        <label className="fld">Film file</label>
+        <label className="fld">Film File</label>
         <div className="row" style={{ gap: 8 }}>
           <input className="inp" value={path}
             placeholder={hasNative ? 'Click Browse to choose a film…' : 'e.g. 2026/mines-vs-csc.mp4'}

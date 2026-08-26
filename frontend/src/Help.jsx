@@ -36,15 +36,15 @@ export default function Help() {
           <b> Suggested cuts</b> — one-click filters like <i>3rd &amp; Long</i>, <i>Explosive</i>,
           <i> Touchdowns</i>, <i>Red Zone</i>. Click one and the grid shows just those plays, with a count.</p>
         <ul>
-          <li>Want something more specific? Click <b>Advanced filter</b> and add rules like
+          <li>Want something more specific? Click <b>Advanced Filter</b> and add rules like
             <i> down is 3</i> and <i>distance is 7 or more</i>, then <b>Apply</b>. Save it as your own
-            suggested cut with <b>Save as preset</b>.</li>
+            suggested cut with <b>Save As Preset</b>.</li>
           <li>Click any play to <b>watch and trim</b> it on the right. If a clip starts a hair early
             or late, use the <b>start</b> / <b>end</b> nudge buttons, or <b>= here</b> to set the point to
             wherever the video is paused. Changes save as you go.</li>
-          <li><b>Edit details</b> in that same panel lets you fix the down, distance, formation and the
+          <li><b>Edit Details</b> in that same panel lets you fix the down, distance, formation and the
             rest, or give the clip a <b>name</b> — a named clip exports under that name instead of a
-            number. <b>Fill from previous play</b> works the details out from the snap before it, which
+            number. <b>Fill from Previous Play</b> works the details out from the snap before it, which
             is how you chart a game Auto Detect split into cuts but left blank.</li>
         </ul>
         <p className="tip">Each play remembers where it came from. A play a computer guessed shows an
@@ -54,15 +54,15 @@ export default function Help() {
 
       <section>
         <h2>Making your clips (and sizing them for social)</h2>
-        <p>In the <b>Export clips</b> box on the left:</p>
+        <p>In the <b>Export Clips</b> box on the left:</p>
         <ol>
           <li>Put in an <b>output folder</b> — where the clips should be saved.</li>
           <li>Pick a <b>size</b>. Leave it on <i>Original</i> for Hudl, or choose a social size:
             widescreen for YouTube/Hudl/X, square for an Instagram feed, or <b>Vertical</b> for
             Reels, TikTok, Shorts and Snapchat.</li>
           <li>Optional: add a <b>logo</b> to stamp your school&rsquo;s mark on each clip.</li>
-          <li>Click <b>Dry run</b> to see exactly what it will make — nothing is written yet. Happy?
-            Click <b>Cut clips</b>.</li>
+          <li>Click <b>Dry Run</b> to see exactly what it will make — nothing is written yet. Happy?
+            Click <b>Cut Clips</b>.</li>
         </ol>
         <p className="tip">Your original film is never changed. Clips are brand-new files.</p>
       </section>
@@ -70,7 +70,7 @@ export default function Help() {
       <section>
         <h2>Build Reel — one highlight video</h2>
         <p>In Clip Cutter, click the little circle on each play you want (a checkmark appears), then
-          hit <b>Build reel from selection</b>. Give it a title, pick a size (go <b>Vertical</b> for
+          hit <b>Build Reel from Selection</b>. Give it a title, pick a size (go <b>Vertical</b> for
           a phone), and it stitches those plays into a single video with the down &amp; distance burned
           on each one. It saves into a <b>reels</b> folder in your library.</p>
       </section>
@@ -107,7 +107,7 @@ export default function Help() {
           down, distance, and result.</p>
         <ul>
           <li><b>College</b> — type the school&rsquo;s athletics website (like <i>minesathletics.com</i>)
-            and the season, click <b>Find games</b>, and pick your game. Works for most college
+            and the season, click <b>Find Games</b>, and pick your game. Works for most college
             programs, because their sites run on the same platform (Sidearm). Not high-school sites —
             for those you can still paste a box-score link directly.</li>
           <li><b>NFL</b> — type a team abbreviation (<i>KC</i>, <i>PHI</i>, <i>SF</i>) and the season,
@@ -123,10 +123,10 @@ export default function Help() {
 
       <section>
         <h2>Film Library — adding a game</h2>
-        <p>Click <b>Add film</b>, then <b>Browse</b> to your game file (or drag it onto the window).
+        <p>Click <b>Add Film</b>, then <b>Browse</b> to your game file (or drag it onto the window).
           If the film lives somewhere else on your computer, the app copies it into your library for
           you — you&rsquo;ll see a progress bar. Pick the film type (broadcast, All-22, Hudl, drone) and
-          click <b>Add film</b>.</p>
+          click <b>Add Film</b>.</p>
       </section>
 
       <section>
@@ -148,7 +148,7 @@ export default function Help() {
       <section>
         <h2>Scout Room — the sheet and the tendencies</h2>
         <p>Everything you log ends up here, two ways.</p>
-        <p><b>Scout sheet</b> is the spreadsheet view: one row per play, one column per thing you
+        <p><b>Scout Sheet</b> is the spreadsheet view: one row per play, one column per thing you
           recorded. Click a column heading to sort by it, and click any cell to fix a value right
           there — it saves as you go. <b>Export CSV</b> or <b>Export Excel</b> writes the whole
           sheet out for the rest of your staff; it lands in an <b>exports</b> folder in your library
@@ -208,9 +208,9 @@ export default function Help() {
         <h2>Settings</h2>
         <p>The gear up top, next to the light/dark switch.</p>
         <ul>
-          <li><b>Where things are saved</b> — set a default folder for clips and for reels once, and they
+          <li><b>Where Things Are Saved</b> — set a default folder for clips and for reels once, and they
             fill in every time. You can still pick something else at export.</li>
-          <li><b>Your film library</b> — the folder holding your games and index. <b>Switch…</b> opens a
+          <li><b>Your Film Library</b> — the folder holding your games and index. <b>Switch…</b> opens a
             different library, or point it at an empty folder to start a fresh one.</li>
           <li><b>Speed — hardware encoding</b> — shows which graphics chip is doing the work.
             The app runs a real one-second test encode on each one, because a card can be listed and
@@ -236,7 +236,7 @@ export default function Help() {
         <h2>A few common questions</h2>
         <dl>
           <dt>The play grid is empty.</dt>
-          <dd>Click <b>All plays</b> at the top of Clip Cutter, or pick a different film from the box in the top-right.</dd>
+          <dd>Click <b>All Plays</b> at the top of Clip Cutter, or pick a different film from the box in the top-right.</dd>
           <dt>A clip won&rsquo;t export.</dt>
           <dd>A play with no start/end time can&rsquo;t be cut yet (it needs trimming or a tag pass). Those are skipped and the app tells you how many.</dd>
           <dt>Can I hurt my film?</dt>

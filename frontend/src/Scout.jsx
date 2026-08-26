@@ -230,7 +230,7 @@ export default function Scout({ films, filmId, flash, nav }) {
 
       <div className="row" style={{ gap: 10, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         <div className="presets" style={{ margin: 0 }}>
-          <span className={'chip' + (tab === 'sheet' ? ' on' : '')} onClick={() => setTab('sheet')}>Scout sheet</span>
+          <span className={'chip' + (tab === 'sheet' ? ' on' : '')} onClick={() => setTab('sheet')}>Scout Sheet</span>
           <span className={'chip' + (tab === 'tend' ? ' on' : '')} onClick={() => setTab('tend')}>Tendencies</span>
         </div>
         <select className="inp" style={{ maxWidth: 260 }} value={film} onChange={(e) => setFilm(e.target.value)}>
