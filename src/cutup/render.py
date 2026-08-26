@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import string
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -105,6 +106,31 @@ class _SafeDict(dict):
         return ""
 
 
+class _FieldsOnlyFormatter(string.Formatter):
+    """``str.format`` for filename templates, minus attribute and index access.
+
+    A plain format string can walk an object graph — ``{play_no.__class__.
+    __init__.__globals__}`` reaches module globals, and the result lands in a
+    filename. The template lives in the library config, and CLAUDE.md's premise
+    is that libraries get handed to other people, so a template that arrives with
+    someone else's library must only be able to *name a field*, never navigate
+    from one.
+
+    Format specs and conversions (``{play_no:03d}``, ``{film!r}``) are untouched;
+    they can't reach anything.
+    """
+
+    def get_field(self, field_name, args, kwargs):
+        if "." in field_name or "[" in field_name:
+            raise ValueError(
+                f"template field {field_name!r} may not use '.' or '[' — "
+                "a template can name a field but not read through it")
+        return super().get_field(field_name, args, kwargs)
+
+
+_FORMATTER = _FieldsOnlyFormatter()
+
+
 _UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -136,7 +162,7 @@ def _render_filename(template: str, play_no: int | None, film_label: str,
     # play_no may be used with an int format spec ({play_no:03d}); give it an int.
     fields["play_no"] = play_no if play_no is not None else 0
     try:
-        name = template.format_map(fields)
+        name = _FORMATTER.vformat(template, (), fields)
     except (ValueError, KeyError):
         # A bad format spec (e.g. :03d against a string tag) falls back to a
         # safe default rather than crashing a whole export.

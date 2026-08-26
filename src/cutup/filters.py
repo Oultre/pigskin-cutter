@@ -25,6 +25,10 @@ from dataclasses import dataclass
 from .errors import FilterError
 
 _NUMERIC_OPS = {">=", "<=", ">", "<"}
+_TEXT_OPS = {"=", "!="}
+# Every operator that may reach the SQL string. Anything outside this set is a
+# bug or an injection attempt; either way it must not be interpolated.
+_ALL_OPS = _NUMERIC_OPS | _TEXT_OPS | {"in", "exists"}
 # Longer operators first so ">=" is not read as ">".
 _OP_PATTERN = re.compile(r"^(?P<key>[^<>=!]+?)\s*(?P<op>>=|<=|!=|=|>|<)\s*(?P<val>.+)$")
 _IN_PATTERN = re.compile(r"^(?P<key>.+?)\s+in\s+\((?P<vals>.*)\)\s*$", re.IGNORECASE)
@@ -78,7 +82,17 @@ def parse_where(expr: str) -> Predicate:
 
 
 def _predicate_sql(pred: Predicate, min_confidence: float | None) -> tuple[str, list]:
-    """Compile one predicate to an EXISTS clause and its bound params."""
+    """Compile one predicate to an EXISTS clause and its bound params.
+
+    Keys and values are always bound, never interpolated. The *operator* is the
+    one part that has to go into the SQL as text, so it is checked here rather
+    than trusted: ``parse_where`` can only produce these six, but a Predicate is
+    an ordinary dataclass anyone can construct, and the check belongs where the
+    string is built — not in a parser a future caller might bypass.
+    """
+    if pred.op not in _ALL_OPS:
+        raise FilterError(f"Unsupported filter operator: {pred.op!r}")
+
     conf = ""
     conf_params: list = []
     if min_confidence is not None:

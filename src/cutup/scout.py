@@ -61,10 +61,13 @@ def distance_bucket(distance) -> str | None:
 
 
 def rows_for(conn, film_id: int | None = None, *, play_ids: list[int] | None = None) -> list[dict]:
-    """Flatten plays (and their tags) into scout-sheet rows, in play order."""
-    sql = ("SELECT p.id, p.film_id, p.play_no, p.t_start, p.t_end, p.source, p.confidence, "
-           "f.label AS film_label, f.path AS film_path "
-           "FROM plays p LEFT JOIN films f ON f.id = p.film_id")
+    """Flatten plays (and their tags) into scout-sheet rows, in play order.
+
+    Two queries, not one per play. Reading a tag row per play made the sheet
+    cost 1 + N round trips — 160 for a single charted game, and growing with the
+    library. The tags are fetched in one pass using the same filter, then grouped
+    in memory, so a season costs the same two queries a game does.
+    """
     where, params = [], []
     if film_id is not None:
         where.append("p.film_id = ?")
@@ -72,14 +75,24 @@ def rows_for(conn, film_id: int | None = None, *, play_ids: list[int] | None = N
     if play_ids:
         where.append(f"p.id IN ({','.join('?' * len(play_ids))})")
         params.extend(play_ids)
-    if where:
-        sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY p.film_id, p.play_no"
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+
+    plays = conn.execute(
+        "SELECT p.id, p.film_id, p.play_no, p.t_start, p.t_end, p.source, p.confidence, "
+        "f.label AS film_label, f.path AS film_path "
+        "FROM plays p LEFT JOIN films f ON f.id = p.film_id"
+        + clause + " ORDER BY p.film_id, p.play_no", params).fetchall()
+
+    # The same filter drives the tag pass, so this never grows a parameter list
+    # with the number of plays (SQLite caps bound variables).
+    tags_by_play: dict[int, dict] = {}
+    for t in conn.execute(
+            "SELECT t.play_id, t.key, t.value FROM tags t JOIN plays p ON p.id = t.play_id"
+            + clause, params):
+        tags_by_play.setdefault(t["play_id"], {})[t["key"]] = t["value"]
 
     rows = []
-    for r in conn.execute(sql, params).fetchall():
-        tags = {t["key"]: t["value"] for t in conn.execute(
-            "SELECT key, value FROM tags WHERE play_id = ?", (r["id"],)).fetchall()}
+    for r in plays:
         row = {
             "id": r["id"],
             "play_no": r["play_no"],
@@ -89,7 +102,7 @@ def rows_for(conn, film_id: int | None = None, *, play_ids: list[int] | None = N
             "source": r["source"],
             "confidence": r["confidence"],
         }
-        row.update(tags)
+        row.update(tags_by_play.get(r["id"], {}))
         rows.append(row)
     return rows
 
