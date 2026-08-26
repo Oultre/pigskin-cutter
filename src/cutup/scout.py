@@ -102,9 +102,50 @@ def columns_for(rows: list[dict]) -> list[str]:
     return cols
 
 
-def _table(rows: list[dict]) -> tuple[list[str], list[list]]:
+# Characters that make Excel, Sheets and LibreOffice treat a cell as a formula
+# rather than text. See _defuse.
+_FORMULA_LEAD = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _is_number(text: str) -> bool:
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _defuse(value) -> str:
+    """Stop a spreadsheet executing a cell it decided was a formula.
+
+    Play-by-play text and formations are scraped off public web pages, and a
+    value starting ``=`` (or ``+``, ``-``, ``@``) is run as a formula the moment
+    the export is opened — the classic ``=cmd|'/c calc'!A1``. Exporting to Excel
+    is the whole point of this module, so the untrusted text has to be neutered
+    on the way out.
+
+    A genuine negative number is left alone: ``-7`` yards must stay a number a
+    coach can sort and total, and it cannot be a formula.
+    """
+    if value is None:
+        return ""
+    text = str(value)
+    if text[:1] in _FORMULA_LEAD and not _is_number(text):
+        return "'" + text
+    return text
+
+
+def is_formula(value) -> bool:
+    """True if a spreadsheet would treat this value as a formula, not text."""
+    text = "" if value is None else str(value)
+    return bool(text[:1] in _FORMULA_LEAD and not _is_number(text))
+
+
+def _table(rows: list[dict], *, defuse: bool = True) -> tuple[list[str], list[list]]:
+    """Rows as a grid. CSV needs values defused; xlsx marks cells as text instead."""
     cols = columns_for(rows)
-    return cols, [[row.get(c, "") for c in cols] for row in rows]
+    pick = _defuse if defuse else (lambda v: "" if v is None else v)
+    return cols, [[pick(row.get(c, "")) for c in cols] for row in rows]
 
 
 def to_csv(rows: list[dict], path: Path) -> Path:
@@ -133,7 +174,10 @@ def to_xlsx(rows: list[dict], path: Path) -> Path:
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    cols, body = _table(rows)
+    # Values go in unchanged; a cell that would be read as a formula is forced to
+    # text instead, which beats CSV's apostrophe trick because nothing shows up
+    # in the cell. Same protection, no cosmetic damage.
+    cols, body = _table(rows, defuse=False)
     wb = Workbook()
     ws = wb.active
     ws.title = "Scout sheet"
@@ -141,7 +185,11 @@ def to_xlsx(rows: list[dict], path: Path) -> Path:
     for c in ws[1]:
         c.font = Font(bold=True)
     for line in body:
+        row_no = ws.max_row + 1
         ws.append(["" if v is None else v for v in line])
+        for col_no, value in enumerate(line, start=1):
+            if is_formula(value):
+                ws.cell(row=row_no, column=col_no).data_type = "s"
     if cols:
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = ws.dimensions

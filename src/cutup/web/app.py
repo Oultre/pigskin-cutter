@@ -736,7 +736,18 @@ def create_app(library_root: Path) -> FastAPI:
     def import_pbp(body: PBPImport, lib: Library = Depends(get_library)):
         if not lib.conn.execute("SELECT 1 FROM films WHERE id = ?", (body.film_id,)).fetchone():
             raise HTTPException(status_code=404, detail="No such film.")
-        html = pbp_mod.fetch(body.source, lib.root / "cache", refetch=body.refetch)
+        # The engine accepts a saved .html file as well as a URL, which is right
+        # for the CLI. Over HTTP it would let any page reach any file on disk, so
+        # a local source has to be inside the library the coach opened.
+        source = body.source.strip()
+        if not source.lower().startswith(("http://", "https://")):
+            local = Path(source).expanduser().resolve()
+            if lib.root.resolve() not in local.parents:
+                raise CutupError(
+                    "A saved play-by-play file has to live inside your library folder. "
+                    "Move it there, or paste the box-score link instead.")
+            source = str(local)
+        html = pbp_mod.fetch(source, lib.root / "cache", refetch=body.refetch)
         parsed = pbp_mod.parse(html)
         from collections import Counter
         split = dict(Counter(p["tags"].get("possession") for p in parsed.plays))
@@ -1292,9 +1303,14 @@ def create_app(library_root: Path) -> FastAPI:
         if fmt not in ("csv", "xlsx"):
             raise CutupError(f"Unknown format {body.format!r}. Use csv or xlsx.")
 
-        folder = Path(body.folder).expanduser() if body.folder else (lib.root / "exports")
-        stem = body.name or "scout-sheet"
-        out = folder / f"{stem}.{fmt}"
+        folder = (Path(body.folder).expanduser() if body.folder
+                  else (lib.root / "exports")).resolve()
+        # The name is a filename, never a path: strip separators so an export
+        # can't be steered out of the folder the coach chose.
+        stem = render_mod.safe_filename(body.name or "scout-sheet")
+        out = (folder / f"{stem}.{fmt}").resolve()
+        if out.parent != folder:
+            raise CutupError("That export name isn't usable. Use a plain file name.")
         written = (scout_mod.to_xlsx if fmt == "xlsx" else scout_mod.to_csv)(rows, out)
         return {"path": str(written), "rows": len(rows), "format": fmt}
 

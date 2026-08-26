@@ -200,6 +200,28 @@ def _first_open_port(preferred: Optional[int]) -> int:
     return port
 
 
+
+# Addresses that mean "only this computer".
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1", "::ffff:127.0.0.1"})
+
+
+def public_bind_warning(host: str) -> list[str]:
+    """Lines to print before serving on ``host``; empty when it's loopback-only.
+
+    There is no login on this app — it assumes only this machine can reach it.
+    Binding anywhere else hands the whole library, and the endpoints that read
+    and write files, to everyone on the network, so it must not pass quietly.
+    """
+    if (host or "").strip().lower() in LOOPBACK:
+        return []
+    return [
+        f"[bold yellow]Warning:[/bold yellow] serving on {host}, not just this computer.",
+        "  Anyone who can reach that address can read and change your film library —"
+        " there is no password on it.",
+        "  Use --host 127.0.0.1 unless you meant to share it on a network you trust.",
+    ]
+
+
 @app.command()
 def serve(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind address (localhost only by default)."),
@@ -223,6 +245,8 @@ def serve(
     # so a second machine can't open the same shared library at once (PLAN §3.5).
     from .library import acquire_lock, release_lock
     acquire_lock(root, force=force)
+    for line in public_bind_warning(host):
+        console.print(line)
     console.print(f"Serving {root} at http://{host}:{port}  (Ctrl+C to stop)")
     try:
         uvicorn.run(create_app(root), host=host, port=port, log_level="warning")

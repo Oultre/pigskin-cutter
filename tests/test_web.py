@@ -1,6 +1,7 @@
 """Backend API tests via FastAPI TestClient (no browser, no node needed)."""
 
 import shutil
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -179,14 +180,17 @@ def test_config_update_saves_and_clears_folders(client):
 
 
 def test_pbp_import_endpoint(client):
-    from pathlib import Path
     fixture = Path(__file__).parent / "fixtures" / "pbp" / "chadron-state-2025-boxscore.html"
     if not fixture.exists():
         pytest.skip("PBP fixture not present")
-    prev = client.post("/api/pbp", json={"film_id": 1, "source": str(fixture), "dry_run": True}).json()
+    # A saved page has to sit inside the library to be readable over HTTP, so a
+    # web client can't be talked into opening arbitrary files.
+    inside = Path(client.app.state.library_root) / "chadron.html"
+    shutil.copy(fixture, inside)
+    prev = client.post("/api/pbp", json={"film_id": 1, "source": str(inside), "dry_run": True}).json()
     assert prev["dry_run"] and prev["count"] > 100
     assert "Chadron St." in prev["possession"]
-    done = client.post("/api/pbp", json={"film_id": 1, "source": str(fixture), "dry_run": False}).json()
+    done = client.post("/api/pbp", json={"film_id": 1, "source": str(inside), "dry_run": False}).json()
     assert done["imported"] == prev["count"]
     # imported as pbp plays
     r = client.get("/api/plays", params=[("source", "pbp")])
@@ -557,3 +561,53 @@ def test_prefill_dry_run_writes_nothing(chart_client):
 
 def test_prefill_404s_on_a_missing_play(chart_client):
     assert chart_client.post("/api/chart/prefill", json={"play_id": 9999}).status_code == 404
+
+
+# -- endpoint hardening ----------------------------------------------------
+
+
+@pytest.mark.parametrize("evil", [
+    "../../../../pwned",
+    "..\..\pwned",
+    "sub/dir/pwned",
+    "/etc/pwned",
+])
+def test_export_name_cannot_steer_the_file_out_of_the_folder(client, tmp_path, evil):
+    r = client.post("/api/scout/export",
+                    json={"format": "csv", "folder": str(tmp_path), "name": evil})
+    assert r.status_code == 200
+    written = Path(r.json()["path"])
+    assert written.parent == tmp_path.resolve(), f"escaped to {written}"
+    assert not (tmp_path.parent / "pwned.csv").exists()
+
+
+def test_export_still_works_with_an_ordinary_name(client, tmp_path):
+    r = client.post("/api/scout/export",
+                    json={"format": "csv", "folder": str(tmp_path), "name": "CSM v SDM"})
+    assert r.status_code == 200
+    assert Path(r.json()["path"]).name == "CSM v SDM.csv"
+
+
+def test_pbp_refuses_to_read_a_file_outside_the_library(client, tmp_path):
+    """Over HTTP, a local source would otherwise reach any file on disk."""
+    outside = tmp_path / "secret.html"
+    outside.write_text("<html>not yours</html>", encoding="utf-8")
+    r = client.post("/api/pbp", json={"film_id": 1, "source": str(outside), "dry_run": True})
+    assert r.status_code == 400
+    assert "inside your library" in r.json()["error"]
+
+
+def test_pbp_still_accepts_a_file_inside_the_library(client):
+    """The saved-file path is legitimate; it just has to be in the library."""
+    root = Path(client.app.state.library_root)
+    saved = root / "pbp-saved.html"
+    saved.write_text("<html><body>no plays here</body></html>", encoding="utf-8")
+    r = client.post("/api/pbp", json={"film_id": 1, "source": str(saved), "dry_run": True})
+    assert r.status_code == 200          # parses to zero plays, but is allowed
+
+
+def test_pbp_rejects_a_traversal_dressed_as_a_library_path(client):
+    root = Path(client.app.state.library_root)
+    r = client.post("/api/pbp", json={
+        "film_id": 1, "source": str(root / ".." / ".." / "secret.html"), "dry_run": True})
+    assert r.status_code == 400
