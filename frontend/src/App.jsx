@@ -182,7 +182,7 @@ export default function App() {
 }
 function titleFor(v) {
   return { plays: 'Clip Cutter', data: 'Data Grab', detect: 'Auto Detect',
-    library: 'Film Library', tag: 'Chart A Game', scout: 'Scout Room',
+    library: 'Film Library', tag: 'Chart a Game', scout: 'Scout Room',
     settings: 'Settings', help: 'Coaches Guide' }[v] || ''
 }
 
@@ -331,7 +331,7 @@ function Home({ nav }) {
         ))}
       </div>
       <div className="home-foot">
-        <a onClick={() => nav('tag')}>Chart A Game</a>
+        <a onClick={() => nav('tag')}>Chart a Game</a>
         <a onClick={() => nav('help')}>Coach&rsquo;s guide</a>
       </div>
     </div>
@@ -424,7 +424,7 @@ function PlaysScreen({ films, filmId, tagKeys, presets, sizes, refreshPresets, s
             <div className="side-panel">
               <h3>Filter</h3>
               <FilterBuilder form={form} setForm={setForm} tagKeys={tagKeys} films={films} onApply={applyForm} />
-              <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={savePresetNow}>Save As Preset</button>
+              <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={savePresetNow}>Save as Preset</button>
             </div>
           )}
           <div className="side-panel">
@@ -616,7 +616,7 @@ function Preview({ play, onChange }) {
 }
 
 // Fill in (or fix up) a clip's details right where you're watching it. This is
-// the same charting the Chart A Game screen does, for a play that already
+// the same charting the Chart a Game screen does, for a play that already
 // exists — a hand-made cut, or one Auto Detect found and left blank.
 const CHART_FIELDS = [
   ['down', 'Down', ['1', '2', '3', '4']],
@@ -1177,7 +1177,7 @@ function FilmLibrary({ films, onChanged, flash, nav }) {
     <div className="screen">
       <div className="scr-bar"><span className="back" onClick={() => nav('home')}>‹ Home</span><h2>Film Library <span className="count">· {films.length} film{films.length !== 1 ? 's' : ''}</span></h2></div>
       <div className="form-card">
-        <h4 style={{ margin: '0 0 10px' }}>Add A Film</h4>
+        <h4 style={{ margin: '0 0 10px' }}>Add a Film</h4>
         <div className={'dropzone' + (hot ? ' hot' : '')} onDragOver={(e) => { e.preventDefault(); setHot(true) }}
           onDragLeave={() => setHot(false)} onDrop={onDrop} onClick={hasNative ? browse : undefined}>
           {I.up}

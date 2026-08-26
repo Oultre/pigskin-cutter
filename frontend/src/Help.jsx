@@ -38,7 +38,7 @@ export default function Help() {
         <ul>
           <li>Want something more specific? Click <b>Advanced Filter</b> and add rules like
             <i> down is 3</i> and <i>distance is 7 or more</i>, then <b>Apply</b>. Save it as your own
-            suggested cut with <b>Save As Preset</b>.</li>
+            suggested cut with <b>Save as Preset</b>.</li>
           <li>Click any play to <b>watch and trim</b> it on the right. If a clip starts a hair early
             or late, use the <b>start</b> / <b>end</b> nudge buttons, or <b>= here</b> to set the point to
             wherever the video is paused. Changes save as you go.</li>
@@ -130,9 +130,9 @@ export default function Help() {
       </section>
 
       <section>
-        <h2>Charting A Game By Hand</h2>
+        <h2>Charting a Game by Hand</h2>
         <p>No breakdown or play-by-play for a game? Watch it once and mark the plays. From the home
-          screen click <b>Chart A Game</b>, pick the film, and use these while it plays. Prefer a
+          screen click <b>Chart a Game</b>, pick the film, and use these while it plays. Prefer a
           game controller? See <b>Using a game controller</b> below.</p>
         <div className="keys">
           <div><Kbd>Space</Kbd> play / pause</div>
@@ -164,7 +164,7 @@ export default function Help() {
 
       <section>
         <h2>Snapshots while you tag</h2>
-        <p>In <b>Chart A Game</b>, press <Kbd>C</Kbd> (or <b>RT</b> / <b>R2</b> on a controller,
+        <p>In <b>Chart a Game</b>, press <Kbd>C</Kbd> (or <b>RT</b> / <b>R2</b> on a controller,
           or the <b>Snapshot</b> button) to grab the frame on screen — a full-size still, saved into
           a <b>snapshots</b> folder in your library. If you&rsquo;ve just saved a play, the snapshot is
           pinned to it, so a formation picture rides along with that play&rsquo;s entry in the scout sheet.</p>
@@ -172,13 +172,13 @@ export default function Help() {
 
       <section>
         <h2>Using a game controller</h2>
-        <p>An <b>Xbox</b> or <b>PlayStation 5</b> controller works in two places — <b>Chart A Game</b>
+        <p>An <b>Xbox</b> or <b>PlayStation 5</b> controller works in two places — <b>Chart a Game</b>
           and the <b>watch and trim</b> panel in Clip Cutter. Plug it in (USB or Bluetooth) and
           <b> press any button</b> — the app can&rsquo;t see a controller until you do, which is why it says
           &ldquo;press a button to connect&rdquo; until then. Once it wakes up, a <b>button guide appears on screen</b>
           with the right labels for your controller — ✕ ○ ▢ △ for a PlayStation pad, A B X Y for an Xbox one.
           No controller connected, no guide.</p>
-        <p>In <b>Chart A Game</b> (Xbox labels; PlayStation in parentheses):</p>
+        <p>In <b>Chart a Game</b> (Xbox labels; PlayStation in parentheses):</p>
         <div className="keys">
           <div><Kbd>A</Kbd> (<Kbd>✕</Kbd>) mark start &nbsp; <Kbd>B</Kbd> (<Kbd>○</Kbd>) mark end</div>
           <div><Kbd>X</Kbd> (<Kbd>▢</Kbd>) save and move on &nbsp; <Kbd>Y</Kbd> (<Kbd>△</Kbd>) clear</div>

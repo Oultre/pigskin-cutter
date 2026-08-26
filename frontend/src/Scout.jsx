@@ -158,7 +158,7 @@ function Sheet({ film, flash }) {
   if (!data.count) {
     return (
       <div className="hint2" style={{ maxWidth: 640 }}>
-        No plays yet. Chart A Game, import a play-by-play in Data Grab, or run Auto Detect —
+        No plays yet. Chart a Game, import a play-by-play in Data Grab, or run Auto Detect —
         every play you log shows up here.
       </div>
     )
