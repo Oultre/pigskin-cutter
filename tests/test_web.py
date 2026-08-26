@@ -10,6 +10,12 @@ from cutup import db
 from cutup.library import Library
 from cutup.web.app import create_app
 
+
+def _client(root, **kw):
+    """A TestClient that presents a loopback Host, like a real browser would."""
+    return TestClient(create_app(root, **kw), base_url="http://127.0.0.1:8777")
+
+
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
 
@@ -33,7 +39,7 @@ def _library_with_plays(tmp_path):
 @pytest.fixture
 def client(tmp_path):
     root = _library_with_plays(tmp_path)
-    return TestClient(create_app(root))
+    return _client(root)
 
 
 def test_films(client):
@@ -220,7 +226,7 @@ def test_library_films_lists_unregistered(tmp_path):
     # a library whose folder has an unregistered video file
     root = _library_with_plays(tmp_path)
     (root / "new-game.mp4").write_bytes(b"x")
-    client = TestClient(create_app(root))
+    client = _client(root)
     listed = client.get("/api/library-films").json()
     assert "new-game.mp4" in listed          # g.mp4 is registered, so excluded
     assert "g.mp4" not in listed
@@ -272,7 +278,7 @@ def _library_all22(tmp_path):
 
 @pytest.fixture
 def client22(tmp_path):
-    return TestClient(create_app(_library_all22(tmp_path)))
+    return _client(_library_all22(tmp_path))
 
 
 def test_match_plays_preview_writes_nothing(client22):
@@ -463,7 +469,7 @@ def _library_charting(tmp_path):
 
 @pytest.fixture
 def chart_client(tmp_path):
-    return TestClient(create_app(_library_charting(tmp_path)))
+    return _client(_library_charting(tmp_path))
 
 
 def test_chart_play_derives_down_and_distance_from_the_previous_play(chart_client):
@@ -505,7 +511,7 @@ def test_a_possession_change_is_not_guessed(tmp_path):
     db.insert_play(lib.conn, 1, 1, 10.0, 16.0, "tagged", 1.0,
                    {"down": "2", "distance": "7", "gain": "5", "result": "interception"})
     lib.conn.commit(); root = lib.root; lib.close()
-    c = TestClient(create_app(root))
+    c = _client(root)
 
     tags = c.post("/api/chart/play",
                   json={"film_id": 1, "t_start": 40.0, "snapshot": False}).json()["play"]["tags"]
@@ -516,7 +522,7 @@ def test_the_first_play_of_a_film_has_nothing_to_carry(tmp_path):
     lib = Library.init(tmp_path / "empty")
     lib.conn.execute("INSERT INTO films (id, path, source_type) VALUES (1,'g.mp4','broadcast')")
     lib.conn.commit(); root = lib.root; lib.close()
-    c = TestClient(create_app(root))
+    c = _client(root)
 
     body = c.post("/api/chart/play",
                   json={"film_id": 1, "t_start": 5.0, "snapshot": False}).json()

@@ -249,7 +249,8 @@ def serve(
         console.print(line)
     console.print(f"Serving {root} at http://{host}:{port}  (Ctrl+C to stop)")
     try:
-        uvicorn.run(create_app(root), host=host, port=port, log_level="warning")
+        uvicorn.run(create_app(root, allowed_hosts={host}), host=host,
+                    port=port, log_level="warning")
     finally:
         release_lock(root)
 

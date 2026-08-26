@@ -129,3 +129,69 @@ def test_filtering_by_film_still_scopes_the_tags():
     one = scout.rows_for(conn, 2)
     assert len(one) == 1 and one[0]["off_form"] == "Empty"
     assert len(scout.rows_for(conn, 1)) == 2
+
+
+# -- DNS rebinding ---------------------------------------------------------
+
+from fastapi.testclient import TestClient          # noqa: E402
+
+from cutup.library import Library                  # noqa: E402
+from cutup.web.app import LOOPBACK_HOSTS, create_app, host_is_allowed, host_only  # noqa: E402
+
+
+@pytest.mark.parametrize("header,expected", [
+    ("127.0.0.1:8777", "127.0.0.1"),
+    ("127.0.0.1", "127.0.0.1"),
+    ("localhost:8000", "localhost"),
+    ("[::1]:8777", "::1"),
+    ("EVIL.EXAMPLE:8777", "evil.example"),
+    ("", ""),
+])
+def test_the_port_is_stripped_from_the_host_header(header, expected):
+    assert host_only(header) == expected
+
+
+@pytest.mark.parametrize("header", ["127.0.0.1:8777", "localhost:8000", "[::1]:8777", ""])
+def test_reaching_the_app_at_its_own_address_is_fine(header):
+    assert host_is_allowed(header, LOOPBACK_HOSTS)
+
+
+@pytest.mark.parametrize("header", [
+    "evil.example:8777",          # the rebinding case: browser thinks it's here
+    "attacker.test",
+    "192.168.1.50:8777",          # not bound there, so not a way in
+])
+def test_a_host_we_do_not_answer_to_is_refused(header):
+    assert not host_is_allowed(header, LOOPBACK_HOSTS)
+
+
+def test_an_address_the_user_chose_to_bind_is_allowed():
+    """serve --host 192.168.1.50 makes that a legitimate way to reach the app."""
+    allowed = LOOPBACK_HOSTS | {"192.168.1.50"}
+    assert host_is_allowed("192.168.1.50:8777", allowed)
+    assert not host_is_allowed("evil.example:8777", allowed)
+
+
+def _served(tmp_path):
+    lib = Library.init(tmp_path / "guard")
+    lib.conn.commit(); root = lib.root; lib.close()
+    return create_app(root)
+
+
+def test_a_rebinding_request_is_blocked_end_to_end(tmp_path):
+    """The whole point: a page on another domain must not read the library."""
+    c = TestClient(_served(tmp_path), base_url="http://evil.example:8777")
+    r = c.get("/api/films")
+    assert r.status_code == 403
+    assert "own address" in r.json()["error"]
+
+
+def test_the_same_request_from_localhost_succeeds(tmp_path):
+    c = TestClient(_served(tmp_path), base_url="http://127.0.0.1:8777")
+    assert c.get("/api/films").status_code == 200
+
+
+def test_writes_are_blocked_too_not_just_reads(tmp_path):
+    c = TestClient(_served(tmp_path), base_url="http://evil.example:8777")
+    r = c.post("/api/scout/export", json={"format": "csv"})
+    assert r.status_code == 403

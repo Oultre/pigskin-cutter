@@ -613,10 +613,60 @@ def _import_film_job(root: Path, job_id: str, jobs: dict, req: "FilmImport") -> 
             lib.close()
 
 
-def create_app(library_root: Path) -> FastAPI:
+# Names that mean "this machine". Anything else has to be opted into explicitly.
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+
+def host_only(header: str) -> str:
+    """The hostname from a Host header, without its port. '' if absent."""
+    value = (header or "").strip().lower()
+    if value.startswith("["):                 # [::1]:8777
+        return value.partition("]")[0].lstrip("[")
+    # A bare IPv6 address has several colons and no port; only strip one.
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def host_is_allowed(header: str, allowed: frozenset[str]) -> bool:
+    """Whether a request's Host header names an address we actually answer to.
+
+    This is the defence against **DNS rebinding**, which is the one way a web
+    page can reach a localhost server that has no login. The attacker serves a
+    page from their own domain on a one-second DNS TTL, then re-points that
+    domain at 127.0.0.1; the browser reconnects here but still considers the
+    origin to be the attacker's site, so the same-origin policy lets their script
+    read the responses. Every other protection holds — this one doesn't, because
+    the browser is enforcing "same origin" against a name the attacker moved.
+
+    The tell is in the request itself: it arrives as ``Host: evil.example``, not
+    ``Host: 127.0.0.1``. The attacker can't forge it, because the browser fills
+    it in from the URL and the whole trick depends on that URL naming their
+    domain.
+
+    A missing Host (HTTP/1.0, some scripts) is allowed: rebinding is a
+    browser-only attack and browsers always send one.
+    """
+    host = host_only(header)
+    return not host or host in allowed
+
+
+def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> FastAPI:
     app = FastAPI(title="Pigskin Cutter", docs_url="/api/docs")
     app.state.library_root = Path(library_root)
     app.state.jobs = {}          # in-process align jobs, by id
+    # Serving on a chosen address (`serve --host`) means that address is a
+    # legitimate way to reach the app, so it joins the loopback names.
+    allowed = LOOPBACK_HOSTS | {h.strip().lower() for h in (allowed_hosts or set())}
+    app.state.allowed_hosts = allowed
+
+    @app.middleware("http")
+    async def _guard_host(request: Request, call_next):
+        if not host_is_allowed(request.headers.get("host", ""), allowed):
+            return JSONResponse(
+                status_code=403,
+                content={"error":
+                         "This app only answers to its own address on this computer. "
+                         "Open it at http://127.0.0.1 rather than through another name."})
+        return await call_next(request)
 
     def get_library():
         lib = Library.open(app.state.library_root)
