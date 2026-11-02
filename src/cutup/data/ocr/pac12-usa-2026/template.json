@@ -1,0 +1,13 @@
+{
+  "name": "pac12-usa-2026",
+  "broadcaster": "USA Sports / PAC-12",
+  "season": "2026",
+  "note": "Bottom-centre score bar: orange home panel, black clock box, green away panel. Boxes are fractions of the full frame, measured against a 1280x720 download (ruler-verified, not estimated). The two poss_* boxes are presence checks for the possession football, not glyph reads - they sit well inside their coloured panels, because the away panel ends at x=928/1280 and a box that overruns it reads the crowd behind the bar instead.",
+  "regions": [
+    { "name": "game_clock", "x": 0.473,  "y": 0.876,  "w": 0.056,  "h": 0.027,  "polarity": "light", "whitelist": "0123456789:" },
+    { "name": "quarter",    "x": 0.473,  "y": 0.902,  "w": 0.030,  "h": 0.021,  "polarity": "light", "whitelist": "0123456789STNDRH" },
+    { "name": "play_clock", "x": 0.505,  "y": 0.902,  "w": 0.028,  "h": 0.021,  "polarity": "light", "whitelist": "0123456789" },
+    { "name": "poss_home",  "x": 0.3594, "y": 0.8736, "w": 0.0148, "h": 0.0208, "polarity": "light", "whitelist": null },
+    { "name": "poss_away",  "x": 0.7047, "y": 0.8736, "w": 0.0148, "h": 0.0208, "polarity": "light", "whitelist": null }
+  ]
+}
