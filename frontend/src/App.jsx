@@ -4,7 +4,7 @@ import {
   getPresets, savePreset, deletePreset, getSourceTypes, getLibraryFilms, registerFilm,
   deleteFilm, importFilm, importPbp, findSchedule, startAlign, startDetect, startVerify, getJob, getJobs, getExportSizes, startReel,
   getConfig, saveConfig, findNflGames, importNflPbp, matchPlays, getDiagnostics,
-  chartPrefill,
+  chartPrefill, getAnalyzeStatus,
 } from './api.js'
 
 // Friendly names for the hardware encoders the engine probes for.
@@ -296,10 +296,83 @@ function Settings({ nav, flash, setError, theme, flipTheme }) {
           </div>
         )}
       </div>
+      <AnalyzeCard setError={setError} flash={flash} />
       <div className="form-card">
         <h4 style={{ margin: '0 0 4px' }}>Appearance</h4>
         <p className="hint3">Prefer a lighter look? Flip it here. Your choice is remembered.</p>
         <ThemeSwitch theme={theme} onChange={flipTheme} />
+      </div>
+    </div>
+  )
+}
+
+// Analyze settings. Deliberately no per-feature toggles yet: a switch that
+// turns on a feature nobody has built would be a lie about what the app does.
+// Each one lands with its feature. What's here is the setup a coach does once
+// on the machine that has the graphics card.
+const A_MODELS = [
+  ['n', 'Fast — smallest model'],
+  ['s', 'Balanced — slower, a bit sharper'],
+  ['m', 'Thorough — much slower, needs more video memory'],
+]
+const A_RATES = [[5, '5 a second — quickest'], [10, '10 a second — recommended'],
+  [15, '15 a second — finest timing']]
+const A_DEVICES = [['auto', 'Automatic — use the graphics card if there is one'],
+  ['cuda', 'Graphics card'], ['cpu', 'Processor only']]
+
+function AnalyzeCard({ setError, flash }) {
+  const [st, setSt] = useState(null)
+  const [cfg, setCfg] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    getAnalyzeStatus().then(setSt).catch(() => setSt({ available: false, message: '' }))
+    getConfig().then(setCfg).catch(() => {})
+  }, [])
+  const set = async (key, val) => {
+    setCfg((c) => ({ ...c, [key]: val }))
+    setBusy(true); setError('')
+    try { setCfg(await saveConfig({ [key]: val })); flash('Saved') }
+    catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
+  if (!cfg) return null
+  const onGpu = st && st.device === 'cuda'
+  return (
+    <div className="form-card">
+      <h4 style={{ margin: '0 0 4px' }}>Analyze film (beta)</h4>
+      <p className="hint3">Watches your cut plays and suggests the snap, field position and
+        who has the ball. Everything it finds is a suggestion you confirm — it never tags a
+        play on its own. It runs after a cut, never during one.</p>
+      {st && !st.available && (
+        <div className="hint2" style={{ marginBottom: 8 }}>
+          {st.message || 'Not installed on this computer yet.'}
+        </div>
+      )}
+      {st && st.available && (
+        <div className="hint2" style={{ marginBottom: 8 }}>
+          Ready — running on {onGpu ? 'your graphics card' : 'the processor'}.
+          {!onGpu && ' A pass will be slow; a machine with a graphics card is much faster.'}
+          {' '}{st.analyzed} of {st.plays} plays analyzed.
+        </div>
+      )}
+      <label className="fld">Detail level</label>
+      <select className="inp" disabled={busy} value={cfg.analyze_model}
+        onChange={(e) => set('analyze_model', e.target.value)}>
+        {A_MODELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <label className="fld" style={{ marginTop: 8 }}>Frames checked per second</label>
+      <select className="inp" disabled={busy} value={cfg.analyze_fps}
+        onChange={(e) => set('analyze_fps', Number(e.target.value))}>
+        {A_RATES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <div className="hint2">Higher is more precise and takes proportionally longer.</div>
+      <label className="fld" style={{ marginTop: 8 }}>Run on</label>
+      <select className="inp" disabled={busy} value={cfg.analyze_device}
+        onChange={(e) => set('analyze_device', e.target.value)}>
+        {A_DEVICES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <div className="hint2" style={{ marginTop: 8 }}>
+        Changing the detail level or frames per second means already-analyzed plays are
+        re-checked, because the old results came from different settings.
       </div>
     </div>
   )

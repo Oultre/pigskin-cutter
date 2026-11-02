@@ -23,6 +23,7 @@ from typing import List, Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from . import (
@@ -2179,6 +2180,76 @@ def _error_dialog(message: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, message, "Pigskin Cutter", 0x10)
 
 
+# -- analyze ---------------------------------------------------------------
+
+analyze_app = typer.Typer(
+    no_args_is_help=True,
+    help="Watch cut plays and suggest better cut points (needs the analyze extras).")
+app.add_typer(analyze_app, name="analyze")
+
+
+@analyze_app.command("run")
+def analyze_run(
+    film: Optional[int] = typer.Option(None, "--film", help="Only this film. Default: every film."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what it would find; write nothing."),
+    redo: bool = typer.Option(False, "--redo", help="Re-analyze plays that already have results."),
+    limit: Optional[int] = typer.Option(None, "--limit", help="Stop after N plays (try a few first)."),
+    library: Optional[Path] = LibraryOpt,
+):
+    """Find the snap and the end of each play, and propose tighter cut points.
+
+    Nothing is applied: the proposals land in each play's file under
+    `<library>/analyze/` and show up in the app as confirm-or-override. Safe to
+    interrupt — a killed pass resumes where it stopped.
+    """
+    from .analyze import runner as runner_mod
+    from .analyze.tracking import TrackConfig
+
+    lib = Library.open(library)
+    try:
+        cfg = TrackConfig.from_library_config(lib.config)       # fail before the GPU spins up
+        todo = runner_mod.plays_to_analyze(lib, film_id=film, redo=redo)
+        if limit is not None:
+            todo = todo[:limit]
+        if not todo:
+            console.print("Nothing to analyze — every timed play already has results. "
+                          "Use --redo to run them again.")
+            return
+        console.print(f"Analyzing {len(todo)} play(s) with the {cfg.model} model at "
+                      f"{cfg.fps:g} frames a second…")
+        def _progress(done, total):
+            console.print(f"  play {done}/{total}", end="\r")
+
+        report = runner_mod.analyze_library(
+            lib, film_id=film, dry_run=dry_run, redo=redo, limit=limit,
+            config=cfg, progress=_progress)
+        console.print("")
+        console.print(runner_mod.format_report(report))
+    finally:
+        lib.close()
+
+
+@analyze_app.command("accuracy")
+def analyze_accuracy(
+    labels: Path = typer.Argument(..., help="CSV of hand-marked snaps: play_id,snap_s"),
+    library: Optional[Path] = LibraryOpt,
+):
+    """Score what Analyze found against snaps you marked by hand.
+
+    Run this after changing anything in the detector. A threshold tweak that
+    fixes the five plays you were looking at and breaks forty you weren't is the
+    failure this catches.
+    """
+    from .analyze import accuracy as accuracy_mod
+
+    lib = Library.open(library)
+    try:
+        acc = accuracy_mod.score_snaps(lib.root, accuracy_mod.read_labels(labels))
+        console.print(accuracy_mod.format_accuracy(acc))
+    finally:
+        lib.close()
+
+
 def main() -> None:
     """Console-script entry point with legible error handling."""
     _prepare_console()
@@ -2196,7 +2267,10 @@ def main() -> None:
         if _GUI_NO_CONSOLE:
             _error_dialog(str(exc))
         else:
-            err_console.print(f"[red]Error:[/red] {exc}")
+            # Escaped: an error message is data, not markup. Without this,
+            # `pip install pigskin-cutter[analyze]` prints as
+            # `pip install pigskin-cutter` — an instruction that doesn't work.
+            err_console.print(f"[red]Error:[/red] {escape(str(exc))}")
         raise SystemExit(1)
 
 

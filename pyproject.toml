@@ -26,6 +26,16 @@ dev = [
     "pytest>=8.0",
     "httpx>=0.27",
 ]
+# The Analyze pass (YOLO detection + tracking). Kept out of the base install on
+# purpose: torch with CUDA is ~2.5 GB against a 181 MB packaged app, so the base
+# app must install, run and cut clips with none of this present. Every import of
+# these lives behind a guard that degrades to "Analyze unavailable" rather than
+# failing at start-up.
+analyze = [
+    "ultralytics>=8.3",
+    "supervision>=0.25",
+    "torch>=2.4",
+]
 
 [project.scripts]
 cutup = "cutup.cli:main"

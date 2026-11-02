@@ -37,6 +37,7 @@ from .. import (
     sizes as sizes_mod,
     vocab as vocab_mod,
 )
+from ..analyze.tracking import TrackConfig
 from ..ingest import pbp as pbp_mod
 from ..errors import CutupError
 from ..library import Library
@@ -78,6 +79,24 @@ class ConfigUpdate(BaseModel):
     reels_dir: Optional[str] = None
     pre_roll: Optional[float] = None
     post_roll: Optional[float] = None
+    # Analyze pass. An allowlist, like the rest of this model: a POST must not
+    # be able to reach config keys the Settings page doesn't offer.
+    analyze_model: Optional[str] = None
+    analyze_fps: Optional[float] = None
+    analyze_conf: Optional[float] = None
+    analyze_imgsz: Optional[int] = None
+    analyze_device: Optional[str] = None
+    analyze_snap: Optional[bool] = None
+    analyze_field: Optional[bool] = None
+    analyze_odk: Optional[bool] = None
+    analyze_formation: Optional[bool] = None
+    analyze_practice: Optional[bool] = None
+
+
+#: Config values where an empty string means "back to the default", because the
+#: default is a folder the app picks. Scoped deliberately: blanking a *setting*
+#: like the model size is a typo, not a request to store None and fail later.
+CLEARABLE_CONFIG = frozenset({"clips_dir", "reels_dir"})
 
 
 class LibrarySwitch(BaseModel):
@@ -216,6 +235,42 @@ _PROGRESS_FIELDS = {
     "reel": ("done", "total"),
     "import": ("done", "total"),
 }
+
+
+# Analyze is GPU-bound and runs for hours; every other job is ffmpeg-bound and
+# measured in seconds or minutes. They schedule as two independent slots, so an
+# overnight Analyze pass can't hold up a thirty-second verification — and a coach
+# starting one isn't silently blocked by the other.
+LONG_RUNNING_KINDS = frozenset({"analyze"})
+
+_JOB_LABELS = {
+    "align": "Auto-align", "detect": "Scene detect", "verify": "Verification",
+    "reel": "A reel build", "import": "A film import",
+    "nflpbp": "An NFL play-by-play import", "analyze": "The Analyze pass",
+}
+
+
+def job_slot(kind: str) -> str:
+    """Which scheduling slot a job competes for."""
+    return "long" if kind in LONG_RUNNING_KINDS else "short"
+
+
+def running_in_slot(jobs: dict, kind: str) -> dict | None:
+    """A running job that would collide with starting ``kind``, if there is one."""
+    slot = job_slot(kind)
+    for job in jobs.values():
+        if job.get("status") == "running" and job_slot(job.get("kind", "")) == slot:
+            return job
+    return None
+
+
+def busy_message(job: dict) -> str:
+    """Say what is actually running. "A job is already running" told a coach
+    nothing about what to wait for or how long."""
+    label = _JOB_LABELS.get(job.get("kind", ""), "Another job")
+    eta = job.get("eta")
+    tail = f" ({eta})" if eta else ""
+    return f"{label} is still running{tail}. Let it finish, then try again."
 
 
 def _human_eta(secs: float) -> str:
@@ -740,11 +795,45 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
         cfg = lib.config
         for key, val in body.model_dump(exclude_unset=True).items():
             # blank string clears a folder back to the default
-            if isinstance(val, str) and not val.strip():
+            if key in CLEARABLE_CONFIG and isinstance(val, str) and not val.strip():
                 val = None
             setattr(cfg, key, val)
+        # Reject settings the Analyze pass could not actually run under, before
+        # they are written: a bad value saved now surfaces hours later as a
+        # failed overnight job with nothing to show for it.
+        try:
+            TrackConfig.from_library_config(cfg)
+        except CutupError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         cfg.save(lib.root)
         return {"library": str(lib.root), **vars(cfg)}
+
+    @app.get("/api/analyze/status")
+    def analyze_status(lib: Library = Depends(get_library)):
+        """Whether the Analyze pass can run here, and how far along it is.
+
+        Asked before the button is offered, so "no GPU" or "extras not
+        installed" reads as a sentence in the UI instead of a failed job.
+        """
+        from .. import analyze as analyze_mod
+        from ..analyze import sidecar as sidecar_mod
+        from ..analyze import tracking as tracking_mod
+
+        missing = analyze_mod.missing_dependencies()
+        total = lib.conn.execute("SELECT COUNT(*) c FROM plays").fetchone()["c"]
+        analyzed = sidecar_mod.analyzed_play_ids(lib.root)
+        return {
+            "available": not missing,
+            "missing": missing,
+            "message": analyze_mod.unavailable_message(),
+            # Reported honestly even when the extras are missing: "cpu" here is
+            # why an overnight pass would take all week, and a coach should see
+            # that before starting one rather than after.
+            "device": tracking_mod.resolve_device(lib.config.analyze_device),
+            "plays": total,
+            "analyzed": len(analyzed),
+            "cached_tracks": len(tracking_mod.cached_play_ids(lib.root)),
+        }
 
     @app.get("/api/library-films")
     def library_films(lib: Library = Depends(get_library)):
@@ -762,8 +851,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
     def import_film(body: FilmImport, lib: Library = Depends(get_library)):
         """Copy a film from anywhere on disk into the library (background job)."""
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="A job is already running.")
+        busy = running_in_slot(jobs, "import")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "import", "status": "running",
                         "phase": "copying", "done": 0, "total": 0,
@@ -827,8 +917,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
         if not lib.conn.execute("SELECT 1 FROM films WHERE id = ?", (body.film_id,)).fetchone():
             raise HTTPException(status_code=404, detail="No such film.")
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="A job is already running.")
+        busy = running_in_slot(jobs, "nflpbp")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "nflpbp", "film_id": body.film_id,
                         "status": "running", "phase": "starting", "placed": 0,
@@ -891,8 +982,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
                 "The game-clock method places those plays onto the video — with no play-by-play "
                 "there's nothing to place. For All-22/coaches film without a clock, use scene detect below.")
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="An alignment job is already running.")
+        busy = running_in_slot(jobs, "align")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "align", "film_id": body.film_id, "status": "running",
                         "phase": "starting", "frames": 0, "samples": 0, "placed": 0,
@@ -914,8 +1006,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
         if not resolve_film_path(lib.root, row["path"]).exists():
             raise CutupError("Film file not found — is the video in the library folder?")
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="A job is already running.")
+        busy = running_in_slot(jobs, "detect")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "detect", "status": "running", "phase": "starting",
                         "processed": 0, "placed": 0, "message": "Starting…",
@@ -932,8 +1025,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
         if not lib.conn.execute("SELECT 1 FROM films WHERE id = ?", (body.film_id,)).fetchone():
             raise HTTPException(status_code=404, detail="No such film.")
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="A job is already running.")
+        busy = running_in_slot(jobs, "verify")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         job_id = uuid.uuid4().hex[:8]
         jobs[job_id] = {"id": job_id, "kind": "verify", "status": "running", "phase": "starting",
                         "done": 0, "total": 0, "match": 0, "mismatch": 0, "unread": 0,
@@ -945,8 +1039,9 @@ def create_app(library_root: Path, *, allowed_hosts: set[str] | None = None) -> 
     @app.post("/api/reel")
     def start_reel(body: ReelRequest, lib: Library = Depends(get_library)):
         jobs = app.state.jobs
-        if any(j["status"] == "running" for j in jobs.values()):
-            raise HTTPException(status_code=409, detail="A job is already running.")
+        busy = running_in_slot(jobs, "reel")
+        if busy is not None:
+            raise HTTPException(status_code=409, detail=busy_message(busy))
         if body.out:
             out = Path(body.out)
             if not out.is_absolute():

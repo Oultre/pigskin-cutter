@@ -88,6 +88,76 @@ pytest
 
 ffmpeg and ffprobe must be on your `PATH` (a bundled binary is a packaging-phase concern).
 
+### The Analyze pass (optional)
+
+Analyze watches cut plays and suggests the snap, field position, and who has the ball. It is
+a separate install because it needs PyTorch — around 2.5 GB against a 181 MB packaged app.
+The base install runs, cuts clips and charts plays with none of it present; Settings says so
+in a sentence instead of failing.
+
+```bash
+pip install -e ".[analyze]"                 # ultralytics, supervision, torch
+```
+
+For CUDA, install torch from PyTorch's own index first, then the rest — the default wheel on
+PyPI is CPU-only on Windows:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu121
+pip install -e ".[analyze]"
+```
+
+**What it needs.** An NVIDIA card with 8 GB of VRAM (developed against an RTX 2060) is the
+target. It runs on the processor alone, but slowly enough that a whole game is an overnight
+job rather than a coffee break. Settings → *Analyze film* reports which one it actually found
+— probed, not assumed — along with how many plays are done.
+
+Results are stored per play under `<library>/analyze/`, not next to the exported clips:
+clips get deleted and re-cut, the library travels between machines, and analysis is too
+expensive to throw away with a folder of MP4s. Detection output is cached under
+`<library>/analyze/tracks/` and stamped with the settings that produced it, so changing the
+detail level or sample rate re-runs the plays rather than silently reusing stale boxes.
+
+Everything it produces is a **suggestion**: values land with `source='analyzed'` and a
+confidence below 1.0, so they show as guesses, `--confirmed-only` excludes them, and nothing
+is tagged without a coach confirming it.
+
+```bash
+cutup analyze run --dry-run --limit 5     # what it would find on five plays; writes nothing
+cutup analyze run --film 1                # analyze a game; safe to interrupt and resume
+cutup analyze run --redo                  # re-run plays that already have results
+```
+
+A pass proposes tighter cut points; it never moves one. Plays it isn't sure about sort to
+the top of the report so the shakiest are reviewed first, and plays it can't read keep the
+cut points they already had, with the reason stated per play.
+
+**Re-scoring is free.** Detection output is cached, so changing a threshold and re-running
+the whole game takes seconds and needs none of the extras installed — only plays that have
+never been watched need a graphics card.
+
+### Measuring it
+
+Accuracy is a number somebody measured, not a claim. Mark the snaps in one game by hand —
+scrub to each snap, write the time down — and score against them:
+
+```
+play_id,snap_s
+41,12.40
+42,7.95
+```
+
+```bash
+cutup analyze accuracy labels.csv
+```
+
+It reports how many landed within half a second (the target), the median error, and the
+**bias** — the mean signed error. Scatter is the model; a consistent offset in one direction
+is a bug worth fixing rather than a threshold worth retuning. Plays the detector declined to
+guess on are counted separately from wrong answers, because a refusal leaves your own cut
+point alone and a confident miss does not. Extra columns (`hash`, `yard_line`, `odk`) are
+ignored for now, so a game only has to be marked up once as later features land.
+
 ## Quick start
 
 ```bash

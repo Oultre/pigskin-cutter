@@ -64,6 +64,29 @@ class Config:
     # have quick-keys). Set to your coordinators' vocabulary. Stored as a list.
     tag_fields: list[str] = field(default_factory=lambda: list(DEFAULT_TAG_FIELDS))
 
+    # -- the Analyze pass --------------------------------------------------
+    # Optional and strictly after the fact; the cut pipeline never reads these.
+    # Flat scalars rather than a nested block so `load` keeps round-tripping
+    # through `cls(**data)` and the file stays hand-editable.
+
+    # Model size (n/s/m), sample rate, and detector thresholds. Small model and
+    # 10 fps are what finish a whole game overnight on an 8 GB card.
+    analyze_model: str = "n"
+    analyze_fps: float = 10.0
+    analyze_conf: float = 0.25
+    analyze_imgsz: int = 960
+    analyze_device: str = "auto"        # auto|cuda|cpu — "auto" probes for CUDA
+
+    # Per-feature toggles. Only snap detection is on by default: it is the first
+    # feature built and the one with a measurable target (±0.5s of a hand-marked
+    # snap). The rest stay off until they have been measured against the labeled
+    # test set, so nobody inherits an unvalidated suggestion by upgrading.
+    analyze_snap: bool = True
+    analyze_field: bool = False
+    analyze_odk: bool = False
+    analyze_formation: bool = False
+    analyze_practice: bool = False
+
     @classmethod
     def load(cls, library_root: Path) -> "Config":
         path = Path(library_root) / CONFIG_FILENAME

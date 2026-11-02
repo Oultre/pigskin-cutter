@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from cutup import db
 from cutup.library import Library
-from cutup.web.app import create_app
+from cutup.web.app import busy_message, create_app, job_slot, running_in_slot
 
 
 def _client(root, **kw):
@@ -220,6 +220,118 @@ def test_align_endpoint_guards(client):
 
 def test_get_missing_job_404(client):
     assert client.get("/api/jobs/nope").status_code == 404
+
+
+# -- Analyze settings and status -------------------------------------------
+
+
+def test_analyze_status_says_why_it_cannot_run(client):
+    """"Unavailable" has to arrive as a sentence, not as a failed job."""
+    s = client.get("/api/analyze/status").json()
+    assert s["available"] is (not s["missing"])
+    if not s["available"]:
+        assert "pigskin-cutter[analyze]" in s["message"]
+    assert s["device"] in ("cpu", "cuda")
+
+
+def test_analyze_status_reports_what_is_left_to_do(client):
+    s = client.get("/api/analyze/status").json()
+    assert s["plays"] > 0 and s["analyzed"] == 0 and s["cached_tracks"] == 0
+
+
+def test_analyze_settings_save(client):
+    r = client.post("/api/config", json={"analyze_model": "s", "analyze_fps": 5,
+                                         "analyze_odk": True})
+    assert r.status_code == 200
+    assert r.json()["analyze_model"] == "s"
+    assert client.get("/api/config").json()["analyze_odk"] is True
+
+
+@pytest.mark.parametrize("bad", [
+    {"analyze_model": "huge"}, {"analyze_fps": 0}, {"analyze_device": "gpu"},
+])
+def test_settings_the_pass_could_not_run_under_are_refused_on_save(client, bad):
+    """Caught at save time, not hours later when the overnight job dies."""
+    assert client.post("/api/config", json=bad).status_code == 400
+    assert client.get("/api/config").json()["analyze_model"] == "n"
+
+
+def test_a_blank_model_is_a_typo_not_a_reset(client):
+    """Blanking a folder means "use the default"; blanking a setting does not."""
+    assert client.post("/api/config", json={"analyze_model": "  "}).status_code == 400
+
+
+def test_blanking_a_folder_still_clears_it(client):
+    client.post("/api/config", json={"clips_dir": "C:/clips"})
+    client.post("/api/config", json={"clips_dir": ""})
+    assert client.get("/api/config").json()["clips_dir"] is None
+
+
+def test_config_only_accepts_the_keys_settings_offers(client):
+    """The update model is an allowlist; a POST must not reach ffmpeg_path."""
+    client.post("/api/config", json={"ffmpeg_path": "C:/evil/ffmpeg.exe"})
+    assert client.get("/api/config").json()["ffmpeg_path"] is None
+
+
+# -- job scheduling slots --------------------------------------------------
+#
+# Everything used to share one gate: any running job refused every other one.
+# That was fine when the longest job was a scene detect, but the Analyze pass
+# runs for hours, and a coach should not be locked out of a 30-second
+# verification for the whole evening.
+
+
+def _running(jobs, kind, **kw):
+    jobs["fake"] = {"id": "fake", "kind": kind, "status": "running", **kw}
+
+
+def test_a_long_analyze_pass_does_not_block_the_short_jobs():
+    jobs = {"a": {"id": "a", "kind": "analyze", "status": "running"}}
+    for kind in ("align", "detect", "verify", "reel", "import", "nflpbp"):
+        assert running_in_slot(jobs, kind) is None, f"{kind} waited on Analyze"
+
+
+def test_two_analyze_passes_still_cannot_overlap():
+    assert running_in_slot({"a": {"kind": "analyze", "status": "running"}},
+                           "analyze") is not None
+
+
+def test_the_short_jobs_still_take_turns_with_each_other(client):
+    """Verify's only other check is that the film exists, so a 409 here means
+    the gate itself refused — not some unrelated validation."""
+    _running(client.app.state.jobs, "detect")
+    assert client.post("/api/verify", json={"film_id": 1}).status_code == 409
+
+
+def test_a_finished_job_blocks_nothing(client):
+    jobs = client.app.state.jobs
+    jobs["d"] = {"id": "d", "kind": "detect", "status": "done"}
+    jobs["f"] = {"id": "f", "kind": "align", "status": "failed"}
+    assert running_in_slot(jobs, "verify") is None
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("analyze", "long"), ("detect", "short"), ("align", "short"), ("", "short"),
+])
+def test_job_slots(kind, expected):
+    assert job_slot(kind) == expected
+
+
+def test_the_refusal_names_what_is_running(client):
+    """"A job is already running" told a coach nothing about what to wait for."""
+    _running(client.app.state.jobs, "detect")
+    detail = client.post("/api/verify", json={"film_id": 1}).json()
+    assert "Scene detect" in str(detail)
+
+
+def test_the_refusal_carries_the_eta_when_there_is_one():
+    msg = busy_message({"kind": "verify", "status": "running",
+                        "eta": "about 4 minutes left"})
+    assert "Verification" in msg and "about 4 minutes left" in msg
+
+
+def test_an_unknown_kind_still_produces_a_sentence():
+    assert "Another job" in busy_message({"kind": "mystery", "status": "running"})
 
 
 def test_library_films_lists_unregistered(tmp_path):
