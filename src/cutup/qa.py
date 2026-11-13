@@ -15,6 +15,16 @@ from dataclasses import dataclass, field
 # A college game runs ~120-190 total snaps across both teams.
 EXPECTED_TOTAL = (80, 220)
 
+#: Play types that appear in an official play-by-play but routinely do *not*
+#: appear as plays on film. Special teams because coaches copies usually cut
+#: scrimmage downs only; dead-ball penalties because there was no snap to cut.
+#: Only the play-by-play side is classified with these — the film side's
+#: ``play_type`` comes from whatever produced it (Hudl writes "Run", "KO Rec"),
+#: and guessing a shared vocabulary across the two is how a cross-check starts
+#: inventing agreement it hasn't got.
+NON_SNAP_PBP_TYPES = frozenset(
+    {"kickoff", "extra_point", "punt", "field_goal", "penalty"})
+
 
 @dataclass
 class Finding:
@@ -56,14 +66,25 @@ def check_film(conn, film_id: int, *, confidence_floor: float = 0.8,
         "WHERE film_id = ? ORDER BY play_no", (film_id,)
     ).fetchall()
     report = QAReport(film_id=film_id)
-    report.stats["plays"] = len(rows)
+
+    # An imported play-by-play lands in this same table (source='pbp'), so a
+    # film can hold two populations at once: the plays that exist on film, and
+    # the official list of what happened. Counting them together would double
+    # the play count and make every play number look duplicated, so the checks
+    # that are about "how many plays are there" run over the film population.
+    pbp_rows = [r for r in rows if r["source"] == "pbp"]
+    film_rows = [r for r in rows if r["source"] != "pbp"]
+    subject = film_rows or pbp_rows      # pbp-only film: those *are* the plays
+    report.stats["plays"] = len(subject)
+    if pbp_rows and film_rows:
+        report.stats["pbp_plays"] = len(pbp_rows)
 
     # 1. play-count sanity
     lo, hi = expected_total
-    if rows and not (lo <= len(rows) <= hi):
+    if subject and not (lo <= len(subject) <= hi):
         report.findings.append(Finding(
             "warn", "play-count",
-            f"{len(rows)} plays is outside the expected {lo}-{hi}; a game may be "
+            f"{len(subject)} plays is outside the expected {lo}-{hi}; a game may be "
             "over- or under-counted."))
 
     # 2. untimed plays (can't be cut yet)
@@ -85,7 +106,7 @@ def check_film(conn, film_id: int, *, confidence_floor: float = 0.8,
             play_no=r["play_no"]))
 
     # 4. duplicate play numbers
-    dupes = [n for n, c in Counter(r["play_no"] for r in rows if r["play_no"] is not None).items() if c > 1]
+    dupes = [n for n, c in Counter(r["play_no"] for r in subject if r["play_no"] is not None).items() if c > 1]
     for n in dupes:
         report.findings.append(Finding("warn", "duplicate", f"play number {n} appears more than once.", play_no=n))
 
@@ -98,8 +119,58 @@ def check_film(conn, film_id: int, *, confidence_floor: float = 0.8,
                 play_no=r["play_no"]))
 
     # 6. down progression within a possession (a missed snap often shows here)
-    report.findings.extend(_down_progression(conn, rows))
+    report.findings.extend(_down_progression(conn, subject))
+
+    # 7. film plays vs the official play-by-play
+    report.findings.extend(_pbp_count_check(conn, film_rows, pbp_rows, report.stats))
     return report
+
+
+def _pbp_count_check(conn, film_rows, pbp_rows, stats) -> list[Finding]:
+    """Compare how many plays are on film against how many the PBP lists.
+
+    This is the one check with a genuinely independent second opinion. Every
+    other check here reasons about the film's own rows and so cannot notice a
+    play that was never detected at all — the failure that leaves a gap you
+    find in February. The official list can.
+
+    It is a *count* check, and only that. It cannot tell whether the plays were
+    matched to the right rows, and it cannot notice an error that preserves the
+    count — a whole film filed under the wrong team still has exactly the right
+    number of plays in it.
+    """
+    if not film_rows or not pbp_rows:
+        return []        # nothing to compare against
+
+    ids = [r["id"] for r in pbp_rows]
+    types = Counter()
+    for chunk in (ids[i:i + 500] for i in range(0, len(ids), 500)):
+        q = ",".join("?" * len(chunk))
+        for row in conn.execute(
+                f"SELECT value FROM tags WHERE key = 'play_type' AND play_id IN ({q})",
+                chunk):
+            types[row["value"]] += 1
+    non_snap = sum(c for t, c in types.items() if t in NON_SNAP_PBP_TYPES)
+
+    expected = len(pbp_rows) - non_snap
+    actual = len(film_rows)
+    stats["pbp_snap_plays"] = expected
+    delta = actual - expected
+    if delta == 0:
+        return [Finding(
+            "info", "pbp-count",
+            f"film and play-by-play agree: {actual} scrimmage plays "
+            f"({non_snap} special-teams/dead-ball plays in the PBP were not expected "
+            "on film).")]
+
+    missing = "more on film than" if delta > 0 else "fewer on film than"
+    return [Finding(
+        "warn", "pbp-count",
+        f"{actual} plays on film but {expected} expected from the play-by-play "
+        f"({abs(delta)} {missing} the official list). The PBP has {len(pbp_rows)} rows, "
+        f"{non_snap} of them special-teams or dead-ball plays that coaches film "
+        "usually omits. Check the ends of the film and any long gap before "
+        "trusting the cut.")]
 
 
 def _down_progression(conn, rows) -> list[Finding]:
