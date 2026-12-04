@@ -30,6 +30,7 @@ from . import (
     __version__, align as align_mod, db, ffmpeg as ffmpeg_mod, fieldsplit as fs_mod,
     films as films_mod, filters as filters_mod, presets as presets_mod, qa as qa_mod,
     reel as reel_mod, scenedetect as sd_mod, sizes as sizes_mod, verify as verify_mod,
+    xchange as xchange_mod,
 )
 from .ocr.clockmap import ClockMap
 from .ocr.templates import RegionTemplate
@@ -1651,6 +1652,85 @@ def pbp_nfl_import(
         pbp_mod.to_plays(lib.conn, film, parsed, confidence)
         lib.conn.commit()
         console.print(f"[green]imported[/green] {parsed.count} pbp plays into film {film}")
+    finally:
+        lib.close()
+
+
+@app.command("xchange")
+def xchange_cmd(
+    film: int = typer.Option(..., "--film", help="Film id whose plays to export."),
+    out: Path = typer.Option(..., "--out", help="File to write (.xchange)."),
+    view: str = typer.Option("SL", "--view", help="Camera angle to label the cuts: SL, EZ or SB."),
+    exchange_type: str = typer.Option("O", "--type", help="O for offense, D for defense, K for kicking."),
+    originating: str = typer.Option("", "--team", help="Your team's code, as the receiving program should see it."),
+    opponent: str = typer.Option("", "--opponent", help="Opponent's code."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be written, write nothing."),
+    library: Optional[Path] = LibraryOpt,
+):
+    """Write a film's plays as an .xchange file for another program to load.
+
+    An .xchange carries cut points and camera angles, not play data: every
+    real file inspected leaves down, distance and yard line empty, and the
+    breakdown travels separately as a spreadsheet. Export the scout sheet
+    alongside it if the other program needs the tags too.
+    """
+    if view not in xchange_mod.KNOWN_VIEWS:
+        raise CutupError(f"--view must be one of {', '.join(xchange_mod.KNOWN_VIEWS)}.")
+    lib = Library.open(library)
+    try:
+        row = lib.conn.execute(
+            "SELECT path, label, fps, duration FROM films WHERE id = ?", (film,)).fetchone()
+        if row is None:
+            raise CutupError(f"No film with id {film}.")
+        # The frame rate is the one value that has to be right: .xchange cut
+        # points are frames, and a film probed at 59.94 written as 60 drifts
+        # about three seconds across a game.
+        fps = row["fps"]
+        if not fps:
+            raise CutupError(
+                f"Film {film} has no probed frame rate, and .xchange cut points are "
+                "frame numbers. Re-add the film so it gets probed.")
+        rows = lib.conn.execute(
+            "SELECT play_no, t_start, t_end FROM plays WHERE film_id = ? "
+            "AND t_start IS NOT NULL AND t_end IS NOT NULL ORDER BY play_no", (film,)
+        ).fetchall()
+        if not rows:
+            raise CutupError(
+                f"Film {film} has no plays with cut times. Run `cutup detect` or import "
+                "a breakdown first.")
+
+        video = resolve_film_path(lib.root, row["path"])
+        plays = [xchange_mod.Play(
+            play_no=r["play_no"] or i,
+            views=[xchange_mod.View(r["t_start"], r["t_end"], view)],
+            play_type=exchange_type if exchange_type in ("O", "D", "K") else "OFF",
+        ) for i, r in enumerate(rows, 1)]
+        media = xchange_mod.Media(
+            filename=video.name, fps=fps,
+            frame_count=int(round(row["duration"] * fps)) if row["duration"] else None,
+            size_bytes=video.stat().st_size if video.exists() else None)
+        game = xchange_mod.Game(
+            name=row["label"] or video.stem, originating_team=originating,
+            visiting_team=originating, home_team=opponent,
+            exchange_type=exchange_type)
+
+        total = sum(v.duration_s for p in plays for v in p.views)
+        console.print(f"{len(plays)} plays, {total / 60:.1f} min of film, "
+                      f"view {view}, {fps:g} fps → {out}")
+        if dry_run:
+            for i, p in enumerate(plays[:10], 1):
+                v = p.views[0]
+                console.print(f"  {i:>3}  {format_time(v.start_s)} → {format_time(v.end_s)}  "
+                              f"frames {xchange_mod.seconds_to_frames(v.start_s, fps)}"
+                              f"+{xchange_mod.seconds_to_frames(v.duration_s, fps)}")
+            if len(plays) > 10:
+                console.print(f"  … and {len(plays) - 10} more")
+            console.print("[dim]Dry run — nothing written.[/dim]")
+            return
+        written = xchange_mod.write(out, plays, media, game)
+        console.print(f"[green]Wrote {written}[/green]")
+        console.print("[dim]Down, distance and yard line are left empty, as every real "
+                      ".xchange leaves them. Send the scout sheet for the tags.[/dim]")
     finally:
         lib.close()
 
