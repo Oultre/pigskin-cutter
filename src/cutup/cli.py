@@ -27,9 +27,9 @@ from rich.markup import escape
 from rich.table import Table
 
 from . import (
-    __version__, align as align_mod, db, ffmpeg as ffmpeg_mod, films as films_mod,
-    filters as filters_mod, presets as presets_mod, qa as qa_mod, reel as reel_mod,
-    scenedetect as sd_mod, sizes as sizes_mod, verify as verify_mod,
+    __version__, align as align_mod, db, ffmpeg as ffmpeg_mod, fieldsplit as fs_mod,
+    films as films_mod, filters as filters_mod, presets as presets_mod, qa as qa_mod,
+    reel as reel_mod, scenedetect as sd_mod, sizes as sizes_mod, verify as verify_mod,
 )
 from .ocr.clockmap import ClockMap
 from .ocr.templates import RegionTemplate
@@ -853,7 +853,9 @@ def export(
 
 @app.command()
 def detect(
-    film: int = typer.Option(..., "--film", help="Film id to scan for scene cuts."),
+    film: int = typer.Option(..., "--film", help="Film id to scan for plays."),
+    method: str = typer.Option("auto", "--method",
+                               help="auto, field (on-field vs scoreboard), or cuts (scene cuts)."),
     threshold: float = typer.Option(0.4, "--threshold", help="Scene sensitivity 0-1 (lower finds more cuts)."),
     start: float = typer.Option(0.0, "--start"),
     end: Optional[float] = typer.Option(None, "--end"),
@@ -862,7 +864,18 @@ def detect(
     dry_run: bool = typer.Option(False, "--dry-run", help="Show the plays it would add, write nothing."),
     library: Optional[Path] = LibraryOpt,
 ):
-    """Find plays by scene cuts on All-22 / coaches film (no game clock needed)."""
+    """Find plays on All-22 / coaches film (no game clock needed).
+
+    Two ways of splitting, because they fail differently. ``field`` asks what
+    is on screen — a play is a shot of grass, between plays is a shot of the
+    scoreboard — and is the more reliable on two-angle coaches film, where the
+    angle change inside a play is often a harder cut than the boundary between
+    plays. ``cuts`` splits on the edits themselves, which is right for film
+    that goes play to play with no interstitial. ``auto`` measures the film
+    and picks.
+    """
+    if method not in ("auto", "field", "cuts"):
+        raise CutupError("--method must be auto, field, or cuts.")
     lib = Library.open(library)
     try:
         row = lib.conn.execute("SELECT path, duration FROM films WHERE id = ?", (film,)).fetchone()
@@ -870,28 +883,76 @@ def detect(
             raise CutupError(f"No film with id {film}.")
         video = resolve_film_path(lib.root, row["path"])
         ffmpeg = ffmpeg_mod.resolve_ffmpeg(lib.config)
-        console.print(f"Scanning {video.name} for scene cuts (threshold {threshold})…")
-        cuts = sd_mod.scene_cuts(ffmpeg, video, threshold=threshold, start=start, end=end)
-        segs = sd_mod.cuts_to_segments(cuts, start=start, duration=end or row["duration"],
-                                       min_len=min_len, max_len=max_len)
+        duration = end or row["duration"]
+
+        chosen, segs, note = _detect_plays(
+            ffmpeg, video, method=method, start=start, end=end, duration=duration,
+            threshold=threshold, min_len=min_len, max_len=max_len)
+
         if not segs:
-            console.print("No plays found. Try a lower threshold, or this film may not be cut play-to-play.")
+            console.print(note or "No plays found.")
+            console.print("Try --method cuts with a lower --threshold, or this film "
+                          "may not be cut play-to-play.")
             return
-        console.print(f"Found [bold]{len(segs)}[/bold] plays from {len(cuts)} cuts.")
+        console.print(note)
+        long = fs_mod.long_spans(segs)
+        if long:
+            console.print(f"[yellow]{len(long)} span(s) over "
+                          f"{fs_mod.LONG_PLAY_S:.0f}s[/yellow] — likely two plays with a "
+                          "missed boundary. Listed below; check before exporting.")
         if dry_run:
             for i, (a, b) in enumerate(segs[:20], 1):
-                console.print(f"  {i:>3}  {format_time(a)} → {format_time(b)}  ({b - a:.1f}s)")
+                flag = "  [yellow]long[/yellow]" if (a, b) in long else ""
+                console.print(f"  {i:>3}  {format_time(a)} → {format_time(b)}  ({b - a:.1f}s){flag}")
             if len(segs) > 20:
                 console.print(f"  … and {len(segs) - 20} more")
             return
+        # Detected plays are machine-proposed, never confirmed: they carry a
+        # source and a confidence so a filter can exclude them (PLAN §2C.5).
+        # The field method earns more than scene cuts because it was measured
+        # against real film; a span flagged long earns less than its peers.
+        base = 0.7 if chosen == "field" else 0.5
         nxt = lib.conn.execute("SELECT COALESCE(MAX(play_no),0) m FROM plays WHERE film_id=?", (film,)).fetchone()["m"]
         for i, (a, b) in enumerate(segs, 1):
+            conf = round(base * (0.6 if (a, b) in long else 1.0), 2)
             lib.conn.execute("INSERT INTO plays (film_id, play_no, t_start, t_end, source, confidence) "
-                             "VALUES (?,?,?,?, 'detected', 0.5)", (film, nxt + i, a, b))
+                             "VALUES (?,?,?,?, 'detected', ?)", (film, nxt + i, a, b, conf))
         lib.conn.commit()
-        console.print(f"[green]Added {len(segs)} detected plays.[/green]")
+        console.print(f"[green]Added {len(segs)} detected plays.[/green] "
+                      f"(source 'detected', confidence {base}{' / lower for long spans' if long else ''})")
     finally:
         lib.close()
+
+
+def _detect_plays(ffmpeg, video, *, method: str, start: float, end: Optional[float],
+                  duration: Optional[float], threshold: float,
+                  min_len: float, max_len: float):
+    """Run the chosen detector. Returns ``(method_used, segments, note)``.
+
+    ``auto`` tries the field split first and falls back to scene cuts when the
+    film has no off-field shots to split on — a single continuous camera, or a
+    cut-up with no scoreboard between plays.
+    """
+    if method in ("auto", "field"):
+        console.print(f"Measuring {video.name} for on-field vs between-plays shots…")
+        times, fracs = fs_mod.field_series(ffmpeg, video, start=start, end=end)
+        separable, decisive = fs_mod.looks_separable(fracs)
+        if separable:
+            segs = fs_mod.field_to_segments(times, fracs, min_len=max(min_len, fs_mod.MIN_PLAY_S))
+            return "field", segs, (
+                f"Found [bold]{len(segs)}[/bold] plays by field/scoreboard split "
+                f"(separation {decisive:.0%}).")
+        if method == "field":
+            return "field", [], (
+                f"This film does not split on field green (separation {decisive:.0%}): "
+                "its shots are all on-field, or all off it.")
+        console.print(f"  Not separable that way (separation {decisive:.0%}) — "
+                      "falling back to scene cuts.")
+
+    cuts = sd_mod.scene_cuts(ffmpeg, video, threshold=threshold, start=start, end=end)
+    segs = sd_mod.cuts_to_segments(cuts, start=start, duration=duration,
+                                   min_len=min_len, max_len=max_len)
+    return "cuts", segs, f"Found [bold]{len(segs)}[/bold] plays from {len(cuts)} scene cuts."
 
 
 @app.command()
