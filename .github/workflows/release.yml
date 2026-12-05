@@ -48,22 +48,49 @@ jobs:
         run: |
           mkdir -p src/cutup/bin/linux
           # GitHub-hosted BtbN static build (reliable; same source as Windows).
-          curl -L --retry 4 --retry-delay 5 --retry-all-errors https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o ff.tar.xz
+          # -f so an error page is a failed step, not a corrupt archive two
+          # steps later: that is how the macOS source's removal presented.
+          curl -fL --retry 4 --retry-delay 5 --retry-all-errors https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz -o ff.tar.xz
           tar xf ff.tar.xz
           cp ffmpeg-*-linux64-gpl/bin/ffmpeg ffmpeg-*-linux64-gpl/bin/ffprobe src/cutup/bin/linux/
           chmod +x src/cutup/bin/linux/ffmpeg src/cutup/bin/linux/ffprobe
+      # evermeet.cx was the source until v0.7.0's build: it now answers every
+      # request with HTTP 410, "API endpoint removed due to exorbitant abuse".
+      # Replaced with martin-riedl.de, which publishes per-arch macOS builds
+      # behind a stable "latest" redirect. Checked before switching: configured
+      # --enable-gpl --enable-version3 with NO --enable-nonfree, so it is
+      # redistributable on the same footing as the BtbN builds above, and it
+      # carries libx264 (the fallback encoder) and videotoolbox (the hardware
+      # one render.py probes for).
+      #
+      # Deliberately NOT eugeneware/ffmpeg-static, the other candidate: those
+      # darwin binaries are built --enable-nonfree, which FFmpeg's own terms
+      # say must not be distributed at all.
       - name: Bundle ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir -p src/cutup/bin/darwin
-          curl -L --retry 4 --retry-delay 5 --retry-all-errors https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip -o ffmpeg.zip && unzip -o ffmpeg.zip -d src/cutup/bin/darwin
-          curl -L --retry 4 --retry-delay 5 --retry-all-errors https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip -o ffprobe.zip && unzip -o ffprobe.zip -d src/cutup/bin/darwin
+          # the runner's arch, so the binaries match the app PyInstaller builds
+          case "$(uname -m)" in
+            arm64) arch=arm64 ;;
+            x86_64) arch=amd64 ;;
+            *) echo "Unknown macOS arch $(uname -m)" >&2; exit 1 ;;
+          esac
+          base="https://ffmpeg.martin-riedl.de/redirect/latest/macos/$arch/release"
+          for tool in ffmpeg ffprobe; do
+            curl -fL --retry 4 --retry-delay 5 --retry-all-errors "$base/$tool.zip" -o "$tool.zip"
+            unzip -o "$tool.zip" -d src/cutup/bin/darwin
+          done
+          chmod +x src/cutup/bin/darwin/ffmpeg src/cutup/bin/darwin/ffprobe
+          # fail here rather than shipping an app whose ffmpeg does not run
+          src/cutup/bin/darwin/ffmpeg -hide_banner -version | head -2
+          src/cutup/bin/darwin/ffprobe -hide_banner -version | head -1
       - name: Bundle ffmpeg (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
           mkdir -p src/cutup/bin/win32
-          curl -L --retry 4 --retry-delay 5 --retry-all-errors https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -o ff.zip
+          curl -fL --retry 4 --retry-delay 5 --retry-all-errors https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -o ff.zip
           unzip -o ff.zip -d fftmp
           cp fftmp/*/bin/ffmpeg.exe fftmp/*/bin/ffprobe.exe src/cutup/bin/win32/
 
